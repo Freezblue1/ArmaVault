@@ -50,10 +50,11 @@ describe('bootstrap', () => {
     await p1.db.close();
 
     const p2 = open();
-    const v2 = { version: 2, name: 'test', up: (db: Platform['db']) => db.exec('CREATE TABLE extra (x)') };
-    await bootstrap(p2, { now, migrations: [...MIGRATIONS, v2] });
+    const next = MIGRATIONS.length + 1;
+    const extra = { version: next, name: 'test', up: (db: Platform['db']) => db.exec('CREATE TABLE extra (x)') };
+    await bootstrap(p2, { now, migrations: [...MIGRATIONS, extra] });
     expect(readdirSync(join(tmp.dir, 'snapshots')).sort()).toEqual([
-      'armory-2026-12-02-pre-migration-v2.db',
+      `armory-2026-12-02-pre-migration-v${next}.db`,
       'armory-2026-12-02.db',
     ]);
     await p2.db.close();

@@ -95,6 +95,14 @@ describe('installBuiltins', () => {
   const count = async (table: string) =>
     (await db.query<{ n: number }>(`SELECT COUNT(*) AS n FROM ${table}`))[0]!.n;
 
+  it('creates the library tables', async () => {
+    const rows = await db.query<{ name: string }>("SELECT name FROM sqlite_master WHERE type IN ('table') ORDER BY name");
+    const names = rows.map((r) => r.name);
+    for (const t of ['card_index', 'card_fts', 'tag', 'card_tag', 'collection', 'collection_card', 'smart_collection']) {
+      expect(names).toContain(t);
+    }
+  });
+
   it('installs all five types', async () => {
     const rows = await db.query<{ key: string }>('SELECT key FROM card_type ORDER BY sort_order');
     expect(rows.map((r) => r.key)).toEqual(TYPE_KEYS);
