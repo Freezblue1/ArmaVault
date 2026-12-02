@@ -1,0 +1,66 @@
+import { describe, expect, it } from 'vitest';
+import { UNITS, fromSI, toSI } from '../../../src/core/units/units';
+import { formatQuantity, parseNumberInput } from '../../../src/core/units/format';
+
+describe('unit conversion', () => {
+  it('converts power between metric hp and kW', () => {
+    expect(fromSI(toSI(700, 'hp_metric'), 'kW')).toBeCloseTo(514.85, 2);
+    expect(fromSI(toSI(1, 'hp_mech'), 'hp_metric')).toBeCloseTo(1.01387, 5);
+  });
+
+  it('converts lengths, pressures and speeds', () => {
+    expect(fromSI(toSI(100, 'mm'), 'in')).toBeCloseTo(3.937, 3);
+    expect(fromSI(toSI(1, 'kg_cm2'), 'psi')).toBeCloseTo(14.223, 3);
+    expect(fromSI(toSI(45, 'km_h'), 'mph')).toBeCloseTo(27.96, 2);
+    expect(fromSI(toSI(1, 'kn'), 'km_h')).toBeCloseTo(1.852, 6);
+    expect(fromSI(toSI(17, 'm_s'), 'ft_min')).toBeCloseTo(3346.46, 2);
+  });
+
+  it('converts derived quantities', () => {
+    expect(fromSI(toSI(12.28, 'hp_t'), 'W_kg')).toBeCloseTo(9.032, 3);
+    expect(fromSI(toSI(196.1, 'kg_m2'), 'lb_ft2')).toBeCloseTo(40.16, 2);
+  });
+
+  it('round-trips every unit', () => {
+    for (const key of Object.keys(UNITS)) {
+      expect(fromSI(toSI(123.456, key), key)).toBeCloseTo(123.456, 9);
+    }
+  });
+
+  it('throws on an unknown unit', () => {
+    expect(() => toSI(1, 'furlong')).toThrow(/unknown unit/i);
+  });
+});
+
+describe('formatQuantity', () => {
+  it('formats with the unit label and precision', () => {
+    expect(formatQuantity(57000, 't', 1)).toBe('57.0 t');
+    expect(formatQuantity(0.10098, 'mm', 2)).toBe('100.98 mm');
+    expect(formatQuantity(1347, 'count')).toBe('1,347');
+    expect(formatQuantity(toSI(700, 'hp_metric'), 'hp_metric')).toBe('700 hp');
+  });
+
+  it('defaults to the fewest decimals that show the value', () => {
+    expect(formatQuantity(6.316, 'm')).toBe('6.316 m');
+    expect(formatQuantity(toSI(45, 'km_h'), 'km_h')).toBe('45 km/h');
+  });
+});
+
+describe('parseNumberInput', () => {
+  it('accepts thousands separators and decimals', () => {
+    expect(parseNumberInput('1,347')).toEqual({ value: 1347, approx: false });
+    expect(parseNumberInput('75.5')).toEqual({ value: 75.5, approx: false });
+    expect(parseNumberInput(' 12 000 ')).toEqual({ value: 12000, approx: false });
+  });
+
+  it('reads a leading ~ or c. as approximate', () => {
+    expect(parseNumberInput('~1300')).toEqual({ value: 1300, approx: true });
+    expect(parseNumberInput('c. 12,000')).toEqual({ value: 12000, approx: true });
+  });
+
+  it('returns an error for anything else', () => {
+    expect(parseNumberInput('abc')).toHaveProperty('error');
+    expect(parseNumberInput('')).toHaveProperty('error');
+    expect(parseNumberInput('1.2.3')).toHaveProperty('error');
+  });
+});

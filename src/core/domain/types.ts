@@ -1,0 +1,130 @@
+export type FieldKind =
+  | 'text'
+  | 'rich_text'
+  | 'number'
+  | 'range'
+  | 'date'
+  | 'choice'
+  | 'reference'
+  | 'rows'
+  | 'computed';
+
+export type Quantity =
+  | 'length'
+  | 'mass'
+  | 'power'
+  | 'force'
+  | 'speed'
+  | 'climb_rate'
+  | 'pressure'
+  | 'area'
+  | 'volume'
+  | 'angle'
+  | 'power_to_weight'
+  | 'wing_loading'
+  | 'rate_of_fire'
+  | 'count';
+
+export type UnitSystem = 'metric' | 'imperial';
+
+export type TextConfig = { multi?: boolean; placeholder?: string };
+export type NumberConfig = {
+  quantity: Quantity;
+  unit: Record<UnitSystem, string>;
+  precision?: number;
+  min?: number;
+};
+export type ChoiceConfig = { list?: string; listByType?: 'roles'; multi?: boolean };
+export type ReferenceConfig = { targetTypes: string[]; multi?: boolean; quickCreate?: boolean };
+export type RowsConfig = { columns: ColumnDef[] };
+export type CalculatorKey = 'effectiveArmor' | 'powerToWeight' | 'wingLoading' | 'thrustToWeight';
+export type ComputedConfig = {
+  calculator: CalculatorKey;
+  inputs: Record<string, string>;
+  quantity: Quantity;
+  unit: Record<UnitSystem, string>;
+  precision?: number;
+};
+export type FieldConfig =
+  | TextConfig
+  | NumberConfig
+  | ChoiceConfig
+  | ReferenceConfig
+  | RowsConfig
+  | ComputedConfig
+  | Record<string, never>;
+
+/** A field definition as it appears inside a rows field's column list or a group. */
+export type ColumnDef = {
+  key: string;
+  label: string;
+  kind: FieldKind;
+  config: FieldConfig;
+  help?: string;
+};
+
+export type FieldDef = ColumnDef & { id: string; sortOrder: number; isBuiltin: boolean; hidden: boolean };
+
+export type FieldGroup = { id: string; key: string; label: string; sortOrder: number; fields: FieldDef[] };
+
+export type CardCategory = 'vehicle' | 'reference';
+
+export type CardTypeSummary = {
+  id: string;
+  key: string;
+  name: string;
+  namePlural: string;
+  icon: string;
+  category: CardCategory;
+  isBuiltin: boolean;
+  sortOrder: number;
+};
+
+export type CardType = CardTypeSummary & { groups: FieldGroup[] };
+
+/** A date known to year, month or day precision, optionally approximate. */
+export type FuzzyDate = { y: number; m?: number; d?: number; approx?: true };
+
+export type Citation = { sourceId: string; page?: string; timestamp?: string; note?: string };
+
+/** Every stored value is wrapped so metadata can attach to any field or row cell. */
+export type FieldValue<T = unknown> = {
+  v: T;
+  approx?: true;
+  cites?: Citation[];
+  imported?: { from: 'wikidata' | 'wikipedia'; ref: string; at: string };
+};
+
+export type Row = { _id: string } & { [col: string]: FieldValue | string };
+
+export type CardData = Record<string, FieldValue>;
+
+export type Card = {
+  id: string;
+  typeId: string;
+  typeKey: string;
+  name: string;
+  data: CardData;
+  coverMediaId: string | null;
+  isSample: boolean;
+  createdAt: string;
+  updatedAt: string;
+  deletedAt: string | null;
+};
+
+export type CardSummary = Pick<Card, 'id' | 'typeKey' | 'name' | 'updatedAt' | 'deletedAt'>;
+
+export type ChoiceItem = {
+  id: string;
+  listKey: string;
+  key: string;
+  label: string;
+  sortOrder: number;
+  color: string | null;
+};
+
+/** Narrowing helpers for field configs. */
+export const isNumberConfig = (c: FieldConfig): c is NumberConfig => 'quantity' in c && !('calculator' in c);
+export const isComputedConfig = (c: FieldConfig): c is ComputedConfig => 'calculator' in c;
+export const isRowsConfig = (c: FieldConfig): c is RowsConfig => 'columns' in c;
+export const isReferenceConfig = (c: FieldConfig): c is ReferenceConfig => 'targetTypes' in c;
