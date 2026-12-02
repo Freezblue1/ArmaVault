@@ -4,6 +4,7 @@ import type { Condition, LibraryQuery } from '../../core/search/query-types';
 import { useIndexedPaths, useLibrarySearch } from '../queries';
 import { GridView } from './GridView';
 import { LibraryToolbar } from './LibraryToolbar';
+import { FilterBar } from './filters/FilterBar';
 import { DEFAULT_COLUMNS, TableView } from './TableView';
 import { DEFAULT_QUERY, useLibraryQuery } from './useLibraryQuery';
 
@@ -44,7 +45,6 @@ export function LibraryView(props: {
   initial?: LibraryQuery;
   emptyText?: ReactNode;
   actions?: ReactNode;
-  filters?: (query: LibraryQuery, setQuery: (q: LibraryQuery) => void) => ReactNode;
   selectionActions?: (ids: string[], clear: () => void) => ReactNode;
 }) {
   const [query, setQuery] = useLibraryQuery(props.initial ?? DEFAULT_QUERY);
@@ -78,7 +78,7 @@ export function LibraryView(props: {
       </header>
       <div className="library-controls">
         <LibraryToolbar query={query} onChange={setQuery} paths={paths} columns={columns} selectedCount={selected.size} />
-        {props.filters?.(query, setQuery)}
+        <FilterBar query={query} onChange={setQuery} types={visibleTypes(effective.conditions)} />
         {selected.size > 0 && props.selectionActions?.([...selected], () => setSelected(new Set()))}
       </div>
       <div className="library-scroll" ref={ref} onScroll={onScroll}>
