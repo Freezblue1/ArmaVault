@@ -63,11 +63,16 @@ export class LibraryRepo {
     valuePaths: string[] = [],
   ): Promise<{ total: number; items: LibraryItem[] }> {
     const compiled = compileQuery({ ...q, conditions: await this.expandConflicts(q.conditions) }, page);
-    const [count] = await this.db.query<{ n: number }>(compiled.countSql, compiled.countParams);
-    const rows = await this.db.query<{ id: string; type_key: string; name: string; is_sample: number }>(compiled.sql, compiled.params);
+    const rows = await this.db.query<{ id: string; type_key: string; name: string; is_sample: number; total: number }>(compiled.sql, compiled.params);
+    // The page carries the total; only a page past the end needs a separate count.
+    let total = rows[0]?.total ?? 0;
+    if (!rows.length && page.offset > 0) {
+      const [count] = await this.db.query<{ n: number }>(compiled.countSql, compiled.countParams);
+      total = count?.n ?? 0;
+    }
     const items: LibraryItem[] = rows.map((r) => ({ id: r.id, typeKey: r.type_key, name: r.name, isSample: r.is_sample === 1, values: {} }));
     if (items.length) await this.fillValues(items, valuePaths);
-    return { total: count?.n ?? 0, items };
+    return { total, items };
   }
 
   private async fillValues(items: LibraryItem[], paths: string[]): Promise<void> {

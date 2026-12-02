@@ -117,7 +117,7 @@ function conditionSql(c: Condition): Sql | null {
   }
 }
 
-function sortSql(sort: SortSpec): Sql {
+function sortSql(sort: SortSpec): Sql & { value?: string } {
   const dir = sort.dir === 'desc' ? 'DESC' : 'ASC';
   switch (sort.path) {
     case '$name':
@@ -133,8 +133,8 @@ function sortSql(sort: SortSpec): Sql {
   const dateAgg = sort.agg === 'max' ? 'MAX' : 'MIN';
   const value = `(SELECT CASE WHEN ${numAgg}(num) IS NOT NULL THEN ${numAgg}(num) WHEN ${dateAgg}(d_start) IS NOT NULL THEN ${dateAgg}(d_start) ELSE MIN(key) END
                   FROM card_index WHERE card_id = c.id AND path = ?)`;
-  // Empty values last in both directions, then by name.
-  return { sql: `${value} IS NULL, ${value} ${dir}, c.name_fold, c.id`, params: [sort.path, sort.path] };
+  // The value is computed once per card as column "sv"; empty values last in both directions, then by name.
+  return { sql: `sv IS NULL, sv ${dir}, name_fold, id`, params: [sort.path], value };
 }
 
 /**
@@ -158,9 +158,15 @@ export function compileQuery(q: LibraryQuery, page: { limit: number; offset: num
   }
   const from = `FROM card c JOIN card_type t ON t.id = c.card_type_id WHERE ${where.join(' AND ')}`;
   const order = sortSql(q.sort);
+  const pageParams = [Math.max(1, Math.trunc(page.limit)), Math.max(0, Math.trunc(page.offset))];
+  const sql = order.value
+    ? `SELECT id, type_key, name, is_sample, COUNT(*) OVER () AS total FROM (
+         SELECT c.id, t.key AS type_key, c.name, c.is_sample, c.name_fold, ${order.value} AS sv ${from}
+       ) ORDER BY ${order.sql} LIMIT ? OFFSET ?`
+    : `SELECT c.id, t.key AS type_key, c.name, c.is_sample, COUNT(*) OVER () AS total ${from} ORDER BY ${order.sql} LIMIT ? OFFSET ?`;
   return {
-    sql: `SELECT c.id, t.key AS type_key, c.name, c.is_sample ${from} ORDER BY ${order.sql} LIMIT ? OFFSET ?`,
-    params: [...params, ...order.params, Math.max(1, Math.trunc(page.limit)), Math.max(0, Math.trunc(page.offset))],
+    sql,
+    params: order.value ? [...order.params, ...params, ...pageParams] : [...params, ...order.params, ...pageParams],
     countSql: `SELECT COUNT(*) AS n ${from}`,
     countParams: params,
   };

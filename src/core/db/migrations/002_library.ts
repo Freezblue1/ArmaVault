@@ -24,7 +24,7 @@ CREATE TABLE card_index (
 CREATE INDEX card_index_path_num ON card_index(path, num);
 CREATE INDEX card_index_path_key ON card_index(path, key);
 CREATE INDEX card_index_path_date ON card_index(path, d_start);
-CREATE INDEX card_index_card ON card_index(card_id);
+CREATE INDEX card_index_card_path ON card_index(card_id, path);
 
 CREATE VIRTUAL TABLE card_fts USING fts5(
   card_id UNINDEXED, name, designations, body,
