@@ -9,6 +9,7 @@ import { foldText } from '../text';
 import { SAMPLE_CARDS, type SampleRow, type SampleValue } from './sample-data';
 
 const marks = (n: number) => Array.from({ length: n }, () => '?').join(', ');
+const asText = (v: SampleValue): string => (typeof v === 'string' ? v : typeof v === 'number' ? String(v) : JSON.stringify(v));
 
 export async function countSamples(db: SqlDriver): Promise<number> {
   const [r] = await db.query<{ n: number }>('SELECT COUNT(*) AS n FROM card WHERE is_sample = 1');
@@ -32,19 +33,19 @@ export async function loadSamples(repos: Repositories, db: SqlDriver): Promise<{
   const convert = async (def: ColumnDef, typeKey: string, value: SampleValue): Promise<FieldValue | undefined> => {
     switch (def.kind) {
       case 'date': {
-        const d = parseFuzzy(String(value));
-        if (!d) throw new Error(`Bad sample date for ${def.key}: ${String(value)}`);
+        const d = parseFuzzy(asText(value));
+        if (!d) throw new Error(`Bad sample date for ${def.key}: ${asText(value)}`);
         return { v: d };
       }
       case 'choice': {
         const multi = Boolean((def.config as ChoiceConfig).multi);
-        const labels = Array.isArray(value) ? (value as string[]) : [String(value)];
+        const labels = Array.isArray(value) ? (value as string[]) : [asText(value)];
         const keys: string[] = [];
         for (const l of labels) keys.push(await choiceKey(def, typeKey, l));
         return { v: multi ? keys : keys[0] };
       }
       case 'reference': {
-        const ref = String(value).replace(/^@/, '');
+        const ref = asText(value).replace(/^@/, '');
         const id = idOf.get(ref);
         if (!id) throw new Error(`Sample reference to unknown card ${ref}`);
         return { v: id };
