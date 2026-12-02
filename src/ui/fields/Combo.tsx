@@ -10,6 +10,8 @@ export function Combo(props: {
   options: ComboOption[];
   onPick: (option: ComboOption) => void;
   onClose: () => void;
+  /** Called when Enter is pressed while there is no option yet (e.g. results still loading). */
+  onEnterWithoutOption?: () => void;
   placeholder?: string;
 }) {
   const listId = useId();
@@ -45,6 +47,7 @@ export function Combo(props: {
           } else if (e.key === 'Enter') {
             e.preventDefault();
             if (current) props.onPick(current);
+            else props.onEnterWithoutOption?.();
           } else if (e.key === 'Escape') {
             e.preventDefault();
             e.stopPropagation();

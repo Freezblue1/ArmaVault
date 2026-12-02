@@ -1,26 +1,50 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { pendingSaves } from '../pending-saves';
 import { errorMessage, type FieldEditorProps } from './types';
+import { useOptimisticValue } from './useOptimisticValue';
+
+const listOf = (v: FieldEditorProps['value']): string[] => (Array.isArray(v?.v) ? (v.v as string[]) : []);
 
 /** A list of short strings (alternate names, strengths…): chips plus an input that adds on Enter. */
 export function MultiTextField(p: FieldEditorProps) {
-  const items = (p.value?.v as string[] | undefined) ?? [];
+  const opt = useOptimisticValue(p.value, p.onChange);
+  const items = listOf(opt.current);
   const [editing, setEditing] = useState(false);
-  const [text, setText] = useState('');
+  const [text, setTextState] = useState('');
+  const textRef = useRef('');
   const [error, setError] = useState<string | null>(null);
 
-  const save = async (next: string[]) => {
+  const setText = (t: string) => {
+    textRef.current = t;
+    setTextState(t);
+  };
+
+  const change = async (fn: (current: string[]) => string[]) => {
     try {
       setError(null);
-      await p.onChange(next.length ? { ...p.value, v: next } : undefined);
+      await opt.update((cur) => {
+        const next = fn(listOf(cur));
+        return next.length ? { ...cur, v: next } : undefined;
+      });
     } catch (err) {
       setError(errorMessage(err));
     }
   };
+
+  /** Adds whatever is typed (if anything) as a new entry. */
   const add = async () => {
-    const t = text.trim();
+    const t = textRef.current.trim();
     setText('');
-    if (t && !items.includes(t)) await save([...items, t]);
+    if (t) await change((current) => (current.includes(t) ? current : [...current, t]));
   };
+
+  useEffect(() => {
+    if (!editing) return;
+    return pendingSaves.onFlush(() => {
+      void add();
+    });
+    // add only reads refs and stable setters
+  }, [editing]);
 
   if (!editing) {
     return (
@@ -38,7 +62,7 @@ export function MultiTextField(p: FieldEditorProps) {
             <span className="chip" key={s}>
               {s}
               <button type="button" aria-label={`Remove ${s}`} onMouseDown={(e) => e.preventDefault()}
-                onClick={() => void save(items.filter((x) => x !== s))}>×</button>
+                onClick={() => void change((current) => current.filter((x) => x !== s))}>×</button>
             </span>
           ))}
         </div>

@@ -6,6 +6,7 @@ import { qk, useAllowsQuickAdd, useChoices } from '../queries';
 import { useRepos } from '../repo-context';
 import { Combo, type ComboOption } from './Combo';
 import { errorMessage, type FieldEditorProps } from './types';
+import { useOptimisticValue } from './useOptimisticValue';
 
 export function ChoiceField(p: FieldEditorProps) {
   const repos = useRepos();
@@ -18,19 +19,25 @@ export function ChoiceField(p: FieldEditorProps) {
   const [query, setQuery] = useState('');
   const [error, setError] = useState<string | null>(null);
 
-  const selected: string[] = multi
-    ? ((p.value?.v as string[] | undefined) ?? [])
-    : typeof p.value?.v === 'string' ? [p.value.v] : [];
+  const opt = useOptimisticValue(p.value, p.onChange);
+  const keysOf = (v: typeof p.value): string[] =>
+    multi ? ((v?.v as string[] | undefined) ?? []) : typeof v?.v === 'string' ? [v.v] : [];
+  const selected = keysOf(opt.current);
   const labelOf = (key: string) => items.find((i) => i.key === key)?.label ?? key;
 
-  const save = async (keys: string[]) => {
+  /** Saves keys computed from the latest value, so quick successive picks all stick. */
+  const change = async (fn: (current: string[]) => string[]) => {
     try {
       setError(null);
-      await p.onChange(keys.length === 0 ? undefined : { v: multi ? keys : keys[0] });
+      await opt.update((cur) => {
+        const keys = fn(keysOf(cur));
+        return keys.length === 0 ? undefined : { v: multi ? keys : keys[0] };
+      });
     } catch (err) {
       setError(errorMessage(err));
     }
   };
+  const save = (keys: string[]) => change(() => keys);
 
   const q = foldText(query);
   const options: ComboOption[] = items
@@ -54,7 +61,7 @@ export function ChoiceField(p: FieldEditorProps) {
     }
     setQuery('');
     if (multi) {
-      await save([...selected, key]);
+      await change((current) => (current.includes(key) ? current : [...current, key]));
     } else {
       await save([key]);
       setEditing(false);
@@ -68,7 +75,7 @@ export function ChoiceField(p: FieldEditorProps) {
           {labelOf(k)}
           {removable && (
             <button type="button" aria-label={`Remove ${labelOf(k)}`} onMouseDown={(e) => e.preventDefault()}
-              onClick={() => void save(selected.filter((x) => x !== k))}>×</button>
+              onClick={() => void change((current) => current.filter((x) => x !== k))}>×</button>
           )}
         </span>
       ))}

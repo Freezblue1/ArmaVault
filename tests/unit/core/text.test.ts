@@ -11,6 +11,13 @@ describe('foldText', () => {
     expect(foldText('Panzerkampfwagen VI Ausf. É')).toBe('panzerkampfwagen vi ausf. e');
   });
 
+  it('folds letters that do not decompose', () => {
+    expect(foldText('Łódź')).toBe('lodz');
+    expect(foldText('PZL.37 Łoś')).toBe('pzl.37 los');
+    expect(foldText('Straße')).toBe('strasse');
+    expect(foldText('Øresund')).toBe('oresund');
+  });
+
   it('collapses inner whitespace', () => {
     expect(foldText('Bf   109\tG-6')).toBe('bf 109 g-6');
   });

@@ -22,7 +22,12 @@ All notable changes to Armory Codex are recorded here. The format follows
 - Editors for text, lists, numbers with units (accepts "1,347" and "~1300"), dates, choices with on-the-fly
   additions, links to other cards (with "create" for new guns, engines and conflicts), tables of rows with
   nested rows, and rich text with headings, lists, tables, links and `@` card mentions.
-- Card list with accent- and script-insensitive name search ("ис" finds "ИС-2", "skoda" finds "Škoda").
+- Card list with accent- and script-insensitive name search ("ис" finds "ИС-2", "skoda" finds "Škoda",
+  "lodz" finds "Łódź").
+- Edits are kept safe under quick or interrupted use: rapid successive changes to tables, multi-choices and
+  lists all stick, Escape reverts even while a save is in progress, renames and pending typing are saved
+  when the window closes or the card is left, and pressing Enter quickly links an existing gun or engine
+  instead of creating a duplicate.
 - Deleting a card can be undone; deleted cards still linked elsewhere show as "(deleted)".
 - Automatic daily backup of the database (last 7 kept), plus a copy before any database upgrade.
 - `docs/sync-plan.md` describing how a phone app and sync server would be added.

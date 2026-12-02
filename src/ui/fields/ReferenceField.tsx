@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ReferenceConfig } from '../../core/domain/types';
 import { foldText } from '../../core/text';
 import { TypeIcon } from '../icons';
@@ -38,11 +38,16 @@ export function ReferenceField(p: FieldEditorProps) {
     ? ((p.value?.v as string[] | undefined) ?? [])
     : typeof p.value?.v === 'string' ? [p.value.v] : [];
 
-  const candidates = useQuery({
+  // Keep showing the previous results while the next search loads, and offer "Create" only once
+  // the current search has answered, so a fast Enter never creates a duplicate of an existing card.
+  const search = useQuery({
     queryKey: ['cards', 'list', { typeKeys: cfg.targetTypes, nameQuery: query, limit: 20 }],
     queryFn: () => repos.cards.list({ typeKeys: cfg.targetTypes, nameQuery: query, limit: 20 }),
     enabled: editing,
-  }).data ?? [];
+    placeholderData: keepPreviousData,
+  });
+  const candidates = (search.data ?? []).filter((c) => !foldText(query) || foldText(c.name).includes(foldText(query)));
+  const searching = search.isFetching || search.isPlaceholderData;
 
   const save = async (ids: string[]) => {
     try {
@@ -57,7 +62,7 @@ export function ReferenceField(p: FieldEditorProps) {
   const options: ComboOption[] = candidates
     .filter((c) => c.id !== p.card.id && !selected.includes(c.id))
     .map((c) => ({ value: c.id, label: c.name }));
-  if (cfg.quickCreate && q && targetType && !candidates.some((c) => foldText(c.name) === q)) {
+  if (cfg.quickCreate && q && targetType && !searching && !candidates.some((c) => foldText(c.name) === q)) {
     options.push({ value: query.trim(), label: `Create ${targetType.name} card “${query.trim()}”`, create: true });
   }
 
@@ -80,6 +85,16 @@ export function ReferenceField(p: FieldEditorProps) {
       setEditing(false);
     }
   };
+
+  // Enter pressed while the search was still loading: pick the first result once it arrives.
+  const [enterPending, setEnterPending] = useState(false);
+  const first = options[0];
+  useEffect(() => {
+    if (!enterPending || searching) return;
+    setEnterPending(false);
+    if (first) void pick(first);
+    // pick is recreated each render; the effect only needs to react to the search finishing
+  }, [enterPending, searching, first?.value, first?.create]);
 
   if (!editing) {
     return (
@@ -122,6 +137,7 @@ export function ReferenceField(p: FieldEditorProps) {
           setQuery('');
           setEditing(false);
         }}
+        onEnterWithoutOption={() => setEnterPending(true)}
         placeholder={targetType ? `Find or create a ${targetType.name.toLowerCase()}` : 'Type to search'}
       />
       {error && <p className="field-error" role="alert" data-testid={`field-error-${p.idBase}`}>{error}</p>}

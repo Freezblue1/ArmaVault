@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
+import { useInlineEdit, type Parsed } from '../fields/useInlineEdit';
 import { LinkedPanel } from './LinkedPanel';
 import { useToast } from './UndoToast';
 import { useQueryClient } from '@tanstack/react-query';
-import type { Card, CardType } from '../../core/domain/types';
+import type { Card, CardType, FieldValue } from '../../core/domain/types';
 import { TypeIcon } from '../icons';
 import { invalidateCards, qk, useCard, useCardType, useChoices, useSetField, useUnitSystem } from '../queries';
 import { useRepos } from '../repo-context';
@@ -28,38 +29,46 @@ function useCollapsed(typeKey: string) {
   return { collapsed, toggle };
 }
 
+/** Rename in place: same save rules as fields (debounced, saved on close, Escape reverts). */
 function CardName(props: { card: Card }) {
   const repos = useRepos();
   const client = useQueryClient();
-  const [editing, setEditing] = useState(false);
-  const [text, setText] = useState(props.card.name);
+  const { id, name } = props.card;
+  const format = useCallback((v: FieldValue | undefined) => (typeof v?.v === 'string' ? v.v : ''), []);
+  const parse = useCallback((t: string): Parsed => ({ ok: true, value: { v: t } }), []);
+  const onChange = useCallback(
+    async (v: FieldValue | undefined) => {
+      const card = await repos.cards.rename(id, typeof v?.v === 'string' ? v.v : '');
+      client.setQueryData(qk.card(card.id), card);
+      await invalidateCards(client);
+    },
+    [repos, client, id],
+  );
+  const edit = useInlineEdit({ value: { v: name }, format, parse, onChange });
 
-  const commit = async () => {
-    setEditing(false);
-    if (text.trim() === props.card.name) return;
-    const card = await repos.cards.rename(props.card.id, text);
-    client.setQueryData(qk.card(card.id), card);
-    await invalidateCards(client);
-  };
-
-  if (editing) {
+  if (edit.editing) {
     return (
-      <input
-        className="input card-name-input"
-        data-testid="card-name-input"
-        aria-label="Card name"
-        autoFocus
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        onBlur={() => void commit()}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') void commit();
-          if (e.key === 'Escape') {
-            setText(props.card.name);
-            setEditing(false);
-          }
-        }}
-      />
+      <div>
+        <input
+          className="input card-name-input"
+          data-testid="card-name-input"
+          aria-label="Card name"
+          autoFocus
+          value={edit.text}
+          onChange={(e) => edit.setText(e.target.value)}
+          onBlur={() => void edit.commit()}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              void edit.commit();
+            } else if (e.key === 'Escape') {
+              e.preventDefault();
+              edit.cancel();
+            }
+          }}
+        />
+        {edit.error && <p className="field-error" role="alert">{edit.error}</p>}
+      </div>
     );
   }
   return (
@@ -68,18 +77,12 @@ function CardName(props: { card: Card }) {
       data-testid="card-name"
       tabIndex={0}
       title="Click to rename"
-      onClick={() => {
-        setText(props.card.name);
-        setEditing(true);
-      }}
+      onClick={edit.start}
       onKeyDown={(e) => {
-        if (e.key === 'Enter') {
-          setText(props.card.name);
-          setEditing(true);
-        }
+        if (e.key === 'Enter') edit.start();
       }}
     >
-      {props.card.name}
+      {name}
     </h1>
   );
 }

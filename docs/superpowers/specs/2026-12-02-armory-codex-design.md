@@ -209,7 +209,7 @@ never needs rewriting when a field is renamed.
 | `number` | number in SI | `quantity`, `displayUnit` per system, `precision`, `min` |
 | `range` | `{min?, max?}` in SI | same as number |
 | `date` | FuzzyDate | — |
-| `choice` | item id, or id[] when `multi` | `list` (key) or `listByType: 'roles'`, `multi` |
+| `choice` | item **key**, or key[] when `multi` (keys are immutable slugs, unique per list; labels can change) | `list` (key) or `listByType: 'roles'`, `multi` |
 | `reference` | card id, or id[] when `multi` | `targetTypes` (keys), `multi`, `quickCreate` |
 | `rows` | `Row[]` | `columns`: nested field definitions (any kind, incl. `rows`) |
 | `computed` | not stored; computed on read and indexed | `calculator`, `inputs` (field paths) |
