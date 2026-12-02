@@ -25,7 +25,7 @@ describe('card view', () => {
     await user.clear(input);
     await user.type(input, 'Tiger I{Enter}');
     await waitFor(async () => expect((await repos.cards.get(card.id))!.name).toBe('Tiger I'));
-    expect(await screen.findByTestId(`sidebar-card-${card.id}`)).toHaveTextContent('Tiger I');
+    expect(await screen.findByTestId('card-name')).toHaveTextContent('Tiger I');
   });
 
   it('remembers collapsed sections per type', async () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import { renderApp } from './render';
 import { makeTestRepos } from '../../helpers/test-db';
 
@@ -49,13 +49,12 @@ describe('deleting a card', () => {
     const { repos, gun, tiger } = await tigerWithGun();
     const { user } = await renderApp(`/card/${gun.id}`, repos);
     await user.click(await screen.findByTestId('delete-card'));
-    await waitFor(() => expect(screen.queryByTestId(`sidebar-card-${gun.id}`)).not.toBeInTheDocument());
+    expect(await screen.findByRole('heading', { name: 'Library' })).toBeInTheDocument();
     expect(await screen.findByTestId('undo-toast')).toHaveTextContent('8.8 cm KwK 36');
     expect((await repos.cards.get(gun.id))).toBeNull();
     expect((await repos.cards.outgoingRefs(tiger.id))[0]!.targetDeleted).toBe(true);
 
     await user.click(screen.getByTestId('undo-delete'));
-    expect(await screen.findByTestId(`sidebar-card-${gun.id}`)).toBeInTheDocument();
     expect(await screen.findByTestId('card-name')).toHaveTextContent('8.8 cm KwK 36');
     expect((await repos.cards.get(gun.id))).not.toBeNull();
   });
@@ -64,7 +63,7 @@ describe('deleting a card', () => {
     const { repos, gun, tiger } = await tigerWithGun();
     const { user } = await renderApp(`/card/${gun.id}`, repos);
     await user.click(await screen.findByTestId('delete-card'));
-    await user.click(await screen.findByTestId(`sidebar-card-${tiger.id}`));
+    await user.click(await screen.findByTestId(`grid-card-${tiger.id}`));
     const panel = await screen.findByTestId('linked-panel');
     expect(await within(panel).findByText('8.8 cm KwK 36 (deleted)')).toBeInTheDocument();
   });

@@ -1,69 +1,112 @@
-import { useDeferredValue, useState } from 'react';
-import { NavLink } from 'react-router';
-import type { CardSummary, CardTypeSummary } from '../../core/domain/types';
-import { TypeIcon } from '../icons';
-import { useCardTypes, useCards } from '../queries';
+import { useState } from 'react';
+import { NavLink, useNavigate } from 'react-router';
+import { useQueryClient } from '@tanstack/react-query';
+import { invalidateOrganize, useCollections, useSmartCollections, useTags } from '../queries';
+import { useRepos } from '../repo-context';
 import { NewCardDialog } from './NewCardDialog';
 
-function CardLinks(props: { cards: CardSummary[]; types: CardTypeSummary[] }) {
+function NewCollection() {
+  const repos = useRepos();
+  const client = useQueryClient();
+  const navigate = useNavigate();
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState('');
+  if (!open) {
+    return (
+      <button type="button" className="btn btn-quiet nav-add" data-testid="new-collection" onClick={() => setOpen(true)}>
+        New collection
+      </button>
+    );
+  }
+  const create = async () => {
+    const clean = name.trim();
+    setOpen(false);
+    setName('');
+    if (!clean) return;
+    const c = await repos.collections.create(clean);
+    await invalidateOrganize(client);
+    void navigate(`/collection/${c.id}`);
+  };
   return (
-    <ul className="card-links">
-      {props.cards.map((c) => {
-        const type = props.types.find((t) => t.key === c.typeKey);
-        return (
-          <li key={c.id}>
-            <NavLink to={`/card/${c.id}`} data-testid={`sidebar-card-${c.id}`} className="card-link" title={type?.name}>
-              <TypeIcon icon={type?.icon ?? ''} />
-              <span>{c.name}</span>
-            </NavLink>
-          </li>
-        );
-      })}
-    </ul>
+    <input
+      className="input nav-input"
+      autoFocus
+      aria-label="New collection name"
+      placeholder="Collection name"
+      data-testid="new-collection-name"
+      value={name}
+      onChange={(e) => setName(e.target.value)}
+      onBlur={() => void create()}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') void create();
+        if (e.key === 'Escape') {
+          setName('');
+          setOpen(false);
+        }
+      }}
+    />
   );
 }
 
 export function Sidebar() {
-  const [query, setQuery] = useState('');
-  const deferred = useDeferredValue(query);
   const [creating, setCreating] = useState(false);
-  const types = useCardTypes().data ?? [];
-  const vehicles = useCards({ nameQuery: deferred, category: 'vehicle' }).data ?? [];
-  const reference = useCards({ nameQuery: deferred, category: 'reference' }).data ?? [];
-  const empty = vehicles.length === 0 && reference.length === 0;
+  const collections = useCollections().data ?? [];
+  const smart = useSmartCollections().data ?? [];
+  const tags = useTags().data ?? [];
 
   return (
-    <nav className="sidebar" aria-label="Cards">
+    <nav className="sidebar" aria-label="Library navigation">
       <div className="sidebar-head">
         <span className="wordmark">Armory Codex</span>
         <button type="button" className="btn btn-primary" data-testid="new-card-button" onClick={() => setCreating(true)}>
           New card
         </button>
       </div>
-      <input
-        type="search"
-        className="input sidebar-search"
-        placeholder="Find a card by name"
-        aria-label="Find a card by name"
-        data-testid="sidebar-search"
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-      />
       <div className="sidebar-scroll">
-        {vehicles.length > 0 && (
-          <section aria-label="Vehicles">
-            <h2 className="sidebar-heading">Vehicles</h2>
-            <CardLinks cards={vehicles} types={types} />
-          </section>
-        )}
-        {reference.length > 0 && (
-          <section aria-label="Reference">
-            <h2 className="sidebar-heading">Reference</h2>
-            <CardLinks cards={reference} types={types} />
-          </section>
-        )}
-        {empty && <p className="sidebar-empty">{deferred ? `No card matches “${deferred}”.` : 'No cards yet.'}</p>}
+        <NavLink to="/" end className="nav-link" data-testid="nav-library">Library</NavLink>
+
+        <section aria-label="Collections">
+          <h2 className="sidebar-heading">Collections</h2>
+          <ul className="card-links">
+            {collections.map((c) => (
+              <li key={c.id}>
+                <NavLink to={`/collection/${c.id}`} className="nav-link" data-testid={`nav-collection-${c.id}`}>
+                  <span>{c.name}</span><span className="nav-count">{c.count}</span>
+                </NavLink>
+              </li>
+            ))}
+          </ul>
+          <NewCollection />
+        </section>
+
+        <section aria-label="Smart collections">
+          <h2 className="sidebar-heading">Smart collections</h2>
+          {smart.length === 0 && <p className="sidebar-empty">Save a filtered library to keep it here.</p>}
+          <ul className="card-links">
+            {smart.map((s) => (
+              <li key={s.id}>
+                <NavLink to={`/smart/${s.id}`} className="nav-link" data-testid={`nav-smart-${s.id}`}>{s.name}</NavLink>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        <section aria-label="Tags">
+          <h2 className="sidebar-heading">Tags</h2>
+          {tags.length === 0 && <p className="sidebar-empty">Tag cards from their page.</p>}
+          <ul className="card-links">
+            {tags.map((t) => (
+              <li key={t.id}>
+                <NavLink to={`/tag/${t.id}`} className="nav-link" data-testid={`nav-tag-${t.id}`}>
+                  <span className="tag-dot" style={{ background: t.color }} aria-hidden="true" />
+                  <span>{t.name}</span>
+                </NavLink>
+              </li>
+            ))}
+          </ul>
+        </section>
       </div>
+      <NavLink to="/settings" className="nav-link nav-settings" data-testid="nav-settings">Settings</NavLink>
       {creating && <NewCardDialog onClose={() => setCreating(false)} />}
     </nav>
   );

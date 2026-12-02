@@ -1,4 +1,5 @@
-import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import type { LibraryQuery } from '../core/search/query-types';
 import type { Card, CardCategory, FieldValue, UnitSystem } from '../core/domain/types';
 import { useRepos } from './repo-context';
 import { pendingSaves } from './pending-saves';
@@ -63,9 +64,37 @@ export function useRefs(id: string) {
   });
 }
 
-/** Refreshes everything derived from cards after a write. */
-export function invalidateCards(client: QueryClient): Promise<void> {
-  return client.invalidateQueries({ queryKey: qk.cards });
+/** Refreshes everything derived from cards after a write (lists, library, counts). */
+export async function invalidateCards(client: QueryClient): Promise<void> {
+  await Promise.all([client.invalidateQueries({ queryKey: qk.cards }), client.invalidateQueries({ queryKey: ['organize'] })]);
+}
+
+export function useLibrarySearch(query: LibraryQuery, valuePaths: string[], limit = 2000) {
+  const repos = useRepos();
+  return useQuery({
+    queryKey: ['cards', 'library', query, valuePaths, limit],
+    queryFn: () => repos.library.search(query, { limit, offset: 0 }, valuePaths),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useCollections() {
+  const repos = useRepos();
+  return useQuery({ queryKey: ['organize', 'collections'], queryFn: () => repos.collections.list() });
+}
+
+export function useSmartCollections() {
+  const repos = useRepos();
+  return useQuery({ queryKey: ['organize', 'smart'], queryFn: () => repos.smart.list() });
+}
+
+export function useTags() {
+  const repos = useRepos();
+  return useQuery({ queryKey: ['organize', 'tags'], queryFn: () => repos.tags.list() });
+}
+
+export function invalidateOrganize(client: QueryClient): Promise<void> {
+  return client.invalidateQueries({ queryKey: ['organize'] });
 }
 
 export function useSetField(cardId: string) {

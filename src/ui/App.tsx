@@ -6,7 +6,8 @@ import { RepoProvider } from './repo-context';
 import { Sidebar } from './shell/Sidebar';
 import { CardView } from './card/CardView';
 import { ToastProvider } from './card/UndoToast';
-import { useCards } from './queries';
+import { CollectionPage, LibraryHome, SmartPage, TagPage } from './library/routes';
+import { SettingsView } from './settings/SettingsView';
 
 export function AppProviders(props: { repos: Repositories; children: ReactNode }) {
   const [client] = useState(
@@ -32,23 +33,16 @@ function Shell() {
   );
 }
 
-function Home() {
-  const any = useCards({ limit: 1 }).data ?? [];
-  return (
-    <div className="empty-main">
-      {any.length === 0
-        ? <p>Create your first card with <strong>New card</strong>: a tank, an aircraft, or a gun, engine or conflict they refer to.</p>
-        : <p>Pick a card on the left, or create one with <strong>New card</strong>.</p>}
-    </div>
-  );
-}
-
 export function AppRoutes() {
   return (
     <Routes>
       <Route element={<Shell />}>
-        <Route index element={<Home />} />
+        <Route index element={<LibraryHome />} />
+        <Route path="collection/:id" element={<CollectionPage />} />
+        <Route path="smart/:id" element={<SmartPage />} />
+        <Route path="tag/:id" element={<TagPage />} />
         <Route path="card/:id" element={<CardView />} />
+        <Route path="settings" element={<SettingsView />} />
       </Route>
     </Routes>
   );

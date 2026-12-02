@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { useNavigate, useParams } from 'react-router';
+import { useLocation, useNavigate, useParams } from 'react-router';
 import { useInlineEdit, type Parsed } from '../fields/useInlineEdit';
 import { LinkedPanel } from './LinkedPanel';
 import { useToast } from './UndoToast';
@@ -87,6 +87,18 @@ function CardName(props: { card: Card }) {
   );
 }
 
+/** Goes back to wherever the card was opened from (the library keeps its filters in the URL). */
+function BackButton() {
+  const navigate = useNavigate();
+  const location = useLocation();
+  return (
+    <button type="button" className="btn btn-quiet" data-testid="back-to-library"
+      onClick={() => void (location.key !== 'default' ? navigate(-1) : navigate('/'))}>
+      Back
+    </button>
+  );
+}
+
 function DeleteButton(props: { card: Card }) {
   const repos = useRepos();
   const client = useQueryClient();
@@ -139,6 +151,7 @@ function CardBody(props: { card: Card; type: CardType }) {
             </div>
           </div>
           <div className="card-tools">
+            <BackButton />
             <button type="button" className="btn btn-quiet" data-testid="toggle-hide-empty" aria-pressed={hideEmpty}
               onClick={() => setHideEmpty((h) => !h)}>
               Hide empty fields

@@ -205,3 +205,18 @@ a { color: var(--olive); }
   background: var(--gunmetal); color: #fff; border-radius: 3px; box-shadow: 0 8px 24px rgb(29 35 33 / 0.3);
 }
 .toast .btn { background: transparent; color: var(--signal); border-color: transparent; }
+
+/* ---------- navigation and library ---------- */
+.nav-link { display: flex; align-items: center; gap: 0.5rem; padding: 0.3rem 0.375rem; border-left: 3px solid transparent; color: var(--gunmetal); text-decoration: none; }
+.nav-link:hover { background: var(--plate-sunk); }
+.nav-link.active { border-left-color: var(--signal); background: var(--plate-sunk); font-weight: 600; }
+.nav-count { margin-left: auto; color: var(--graphite); font-size: var(--step--1); }
+.nav-add { margin: 0.125rem 0 0 0.25rem; }
+.nav-input { margin: 0.25rem 0.375rem; width: calc(100% - 0.75rem); }
+.nav-settings { margin: 0.5rem; border-top: 1px solid var(--rivet); padding-top: 0.5rem; }
+.tag-dot { width: 0.625rem; height: 0.625rem; border-radius: 50%; flex: none; }
+.library { display: flex; flex-direction: column; height: 100%; }
+.library-head { display: flex; align-items: baseline; gap: 1rem; padding: 1.25rem 1.75rem 0.5rem; flex-wrap: wrap; }
+.library-title { font-family: var(--font-plate); font-weight: 800; font-size: 2.25rem; line-height: 1; margin: 0; }
+.result-count { color: var(--graphite); margin-left: auto; }
+.library-scroll { flex: 1; overflow: auto; padding: 0.5rem 1.75rem 3rem; min-height: 0; }
