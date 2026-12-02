@@ -32,6 +32,11 @@ describe('ChoiceRepo', () => {
     await expect(repos.choices.quickAdd('service_status', 'Mothballed')).rejects.toThrow(/does not allow/i);
   });
 
+  it('reports whether a list accepts new choices', async () => {
+    expect(await repos.choices.allowsQuickAdd('manufacturers')).toBe(true);
+    expect(await repos.choices.allowsQuickAdd('service_status')).toBe(false);
+  });
+
   it('resolves the per-type role list', () => {
     const role: ColumnDef = { key: 'role', label: 'Role', kind: 'choice', config: { listByType: 'roles' } };
     expect(repos.choices.listKeyFor(role, 'aircraft')).toBe('roles_aircraft');

@@ -33,6 +33,23 @@ export function useCard(id: string) {
   return useQuery({ queryKey: qk.card(id), queryFn: () => repos.cards.get(id) });
 }
 
+/** Name and deleted state of any card, including deleted ones (for showing references). */
+export function useCardLabel(id: string) {
+  const repos = useRepos();
+  return useQuery({
+    queryKey: ['cards', 'label', id],
+    queryFn: async () => {
+      const c = await repos.cards.get(id, { includeDeleted: true });
+      return c ? { name: c.name, typeKey: c.typeKey, deleted: c.deletedAt !== null } : null;
+    },
+  });
+}
+
+export function useAllowsQuickAdd(listKey: string) {
+  const repos = useRepos();
+  return useQuery({ queryKey: ['choices', listKey, 'quickAdd'], queryFn: () => repos.choices.allowsQuickAdd(listKey) });
+}
+
 export function useChoices(listKey: string) {
   const repos = useRepos();
   return useQuery({ queryKey: qk.choices(listKey), queryFn: () => repos.choices.items(listKey) });

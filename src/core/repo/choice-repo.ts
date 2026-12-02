@@ -23,6 +23,13 @@ export class ChoiceRepo {
     return rows.map(toItem);
   }
 
+  async allowsQuickAdd(listKey: string): Promise<boolean> {
+    const [row] = await this.db.query<{ allow_quick_add: number }>(
+      'SELECT allow_quick_add FROM choice_list WHERE key = ? AND deleted_at IS NULL', [listKey],
+    );
+    return row?.allow_quick_add === 1;
+  }
+
   /** The choice list a field draws from; role fields use the card type's own list. */
   listKeyFor(def: ColumnDef, typeKey: string): string {
     const cfg = def.config as ChoiceConfig;
