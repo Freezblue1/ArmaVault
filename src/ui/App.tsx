@@ -8,6 +8,7 @@ import { CardView } from './card/CardView';
 import { ToastProvider } from './card/UndoToast';
 import { CollectionPage, LibraryHome, SmartPage, TagPage } from './library/routes';
 import { SettingsView } from './settings/SettingsView';
+import { QuickSearch } from './search/QuickSearch';
 
 export function AppProviders(props: { repos: Repositories; children: ReactNode }) {
   const [client] = useState(
@@ -29,6 +30,7 @@ function Shell() {
           <Outlet />
         </main>
       </div>
+      <QuickSearch />
     </ToastProvider>
   );
 }

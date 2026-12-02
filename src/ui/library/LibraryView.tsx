@@ -5,6 +5,7 @@ import { useIndexedPaths, useLibrarySearch } from '../queries';
 import { GridView } from './GridView';
 import { LibraryToolbar } from './LibraryToolbar';
 import { FilterBar } from './filters/FilterBar';
+import { OpenSearchButton } from '../search/QuickSearch';
 import { DEFAULT_COLUMNS, TableView } from './TableView';
 import { DEFAULT_QUERY, useLibraryQuery } from './useLibraryQuery';
 
@@ -71,6 +72,7 @@ export function LibraryView(props: {
     <div className="library">
       <header className="library-head">
         <h1 className="library-title">{props.title}</h1>
+        <OpenSearchButton />
         {props.actions}
         <span className="result-count" data-testid="result-count">
           {search.data ? `${search.data.total} ${search.data.total === 1 ? 'card' : 'cards'}` : ''}
