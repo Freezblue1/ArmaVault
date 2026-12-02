@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useLocation } from 'react-router';
 import type { Condition, LibraryQuery } from '../../core/search/query-types';
-import { useLibrarySearch } from '../queries';
+import { useIndexedPaths, useLibrarySearch } from '../queries';
 import { GridView } from './GridView';
+import { LibraryToolbar } from './LibraryToolbar';
+import { DEFAULT_COLUMNS, TableView } from './TableView';
 import { DEFAULT_QUERY, useLibraryQuery } from './useLibraryQuery';
 
 /** Values every grid tile needs (see GridView). */
@@ -26,8 +28,14 @@ function useScrollMemory(ready: boolean) {
   return { ref, onScroll };
 }
 
+/** Card types whose fields the column picker and filters offer. */
+export function visibleTypes(conditions: Condition[]): string[] {
+  const t = conditions.find((c): c is Extract<Condition, { kind: 'type' }> => c.kind === 'type');
+  return t && t.anyOf.length ? t.anyOf : ['tank', 'aircraft'];
+}
+
 /**
- * The library: a toolbar, filters and results. `base` conditions (a collection, a tag) always
+ * The library: toolbar, filters and results. `base` conditions (a collection, a tag) always
  * apply and are not shown as removable filters.
  */
 export function LibraryView(props: {
@@ -36,14 +44,28 @@ export function LibraryView(props: {
   initial?: LibraryQuery;
   emptyText?: ReactNode;
   actions?: ReactNode;
+  filters?: (query: LibraryQuery, setQuery: (q: LibraryQuery) => void) => ReactNode;
+  selectionActions?: (ids: string[], clear: () => void) => ReactNode;
 }) {
   const [query, setQuery] = useLibraryQuery(props.initial ?? DEFAULT_QUERY);
   const base = props.base;
+  const view = query.view ?? 'grid';
+  const columns = query.columns ?? DEFAULT_COLUMNS;
   const effective = useMemo(() => ({ ...query, conditions: [...(base ?? []), ...query.conditions] }), [query, base]);
-  const search = useLibrarySearch(effective, TILE_PATHS);
+  const valuePaths = useMemo(() => [...new Set([...TILE_PATHS, ...(view === 'table' ? columns : [])])], [view, columns]);
+  const search = useLibrarySearch(effective, valuePaths);
+  const paths = useIndexedPaths(visibleTypes(effective.conditions)).data ?? [];
   const { ref, onScroll } = useScrollMemory(!search.isPending);
-  void setQuery;
+  const [selected, setSelected] = useState<Set<string>>(new Set());
   const items = search.data?.items ?? [];
+
+  const toggle = (id: string) => setSelected((s) => {
+    const n = new Set(s);
+    if (n.has(id)) n.delete(id);
+    else n.add(id);
+    return n;
+  });
+  const toggleAll = (ids: string[]) => setSelected((s) => (ids.every((id) => s.has(id)) ? new Set() : new Set([...s, ...ids])));
 
   return (
     <div className="library">
@@ -54,9 +76,17 @@ export function LibraryView(props: {
           {search.data ? `${search.data.total} ${search.data.total === 1 ? 'card' : 'cards'}` : ''}
         </span>
       </header>
+      <div className="library-controls">
+        <LibraryToolbar query={query} onChange={setQuery} paths={paths} columns={columns} selectedCount={selected.size} />
+        {props.filters?.(query, setQuery)}
+        {selected.size > 0 && props.selectionActions?.([...selected], () => setSelected(new Set()))}
+      </div>
       <div className="library-scroll" ref={ref} onScroll={onScroll}>
         {search.data && items.length === 0 ? (
           <p className="empty-main">{props.emptyText ?? 'No cards match these filters.'}</p>
+        ) : view === 'table' ? (
+          <TableView items={items} columns={columns} paths={paths} sort={query.sort} onSort={(s) => setQuery({ ...query, sort: s })}
+            selected={selected} onToggle={toggle} onToggleAll={toggleAll} />
         ) : (
           <GridView items={items} />
         )}

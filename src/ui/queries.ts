@@ -78,6 +78,24 @@ export function useLibrarySearch(query: LibraryQuery, valuePaths: string[], limi
   });
 }
 
+/** Labels of several choice lists at once: { listKey: { itemKey: label } }. */
+export function useChoiceLabels(listKeys: string[]) {
+  const repos = useRepos();
+  return useQuery({
+    queryKey: ['choices', 'labels', [...listKeys].sort()],
+    queryFn: async () => {
+      const out: Record<string, Record<string, string>> = {};
+      for (const k of listKeys) out[k] = Object.fromEntries((await repos.choices.items(k)).map((i) => [i.key, i.label]));
+      return out;
+    },
+  });
+}
+
+export function useIndexedPaths(typeKeys: string[]) {
+  const repos = useRepos();
+  return useQuery({ queryKey: ['types', 'paths', [...typeKeys].sort()], queryFn: () => repos.library.indexedPaths(typeKeys) });
+}
+
 export function useCollections() {
   const repos = useRepos();
   return useQuery({ queryKey: ['organize', 'collections'], queryFn: () => repos.collections.list() });

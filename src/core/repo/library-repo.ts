@@ -79,14 +79,16 @@ export class LibraryRepo {
     const byId = new Map(items.map((i) => [i.id, i]));
     const ids = [...byId.keys()];
     if (paths.length) {
-      const rows = await this.db.query<{ card_id: string; path: string; num: number | null; d: number | null; key: string | null }>(
-        `SELECT card_id, path, MAX(num) AS num, MIN(d_start) AS d, MIN(key) AS key FROM card_index
+      const rows = await this.db.query<{ card_id: string; path: string; num: number | null; d: number | null; de: number | null; key: string | null }>(
+        `SELECT card_id, path, MAX(num) AS num, MIN(d_start) AS d, MAX(d_end) AS de, MIN(key) AS key FROM card_index
           WHERE card_id IN (${marks(ids.length)}) AND path IN (${marks(paths.length)}) GROUP BY card_id, path`,
         [...ids, ...paths],
       );
       for (const r of rows) {
         const item = byId.get(r.card_id);
-        if (item) item.values[r.path] = r.num ?? r.d ?? r.key;
+        if (!item) continue;
+        item.values[r.path] = r.num ?? r.d ?? r.key;
+        if (r.d !== null) item.values[`${r.path}#end`] = r.de;
       }
     }
     const armor = await this.db.query<{ card_id: string; num: number }>(
