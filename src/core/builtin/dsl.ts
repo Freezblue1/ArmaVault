@@ -1,4 +1,5 @@
 import { UNITS } from '../units/units';
+import { slug } from '../text';
 import type {
   CalculatorKey, CardCategory, ChoiceConfig, ColumnDef, NumberConfig, ReferenceConfig, UnitSystem,
 } from '../domain/types';
@@ -101,11 +102,3 @@ export function items(labels: (string | [key: string, label: string])[]): Builti
   return labels.map((l) => (Array.isArray(l) ? { key: l[0], label: l[1] } : { key: slug(l), label: l }));
 }
 
-export function slug(label: string): string {
-  return label
-    .normalize('NFKD')
-    .replace(/\p{M}+/gu, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '_')
-    .replace(/^_+|_+$/g, '');
-}

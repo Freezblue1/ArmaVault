@@ -1,0 +1,227 @@
+import type { SqlDriver, SqlValue } from '../db/driver';
+import {
+  isRowsConfig, type Card, type CardCategory, type CardData, type CardSummary, type CardType, type ColumnDef,
+  type FieldValue,
+} from '../domain/types';
+import { FieldValueError, findField, normalizeValue } from '../fields/normalize';
+import { extractRefs } from '../fields/refs';
+import type { Clock, IdGen } from '../ids';
+import { foldText } from '../text';
+import type { CardTypeRepo } from './card-type-repo';
+
+export type RefLink = {
+  cardId: string;
+  cardName: string;
+  cardTypeKey: string;
+  fieldPath: string;
+  fieldLabel: string;
+  targetId: string;
+  targetName: string;
+  targetTypeKey: string;
+  targetDeleted: boolean;
+};
+
+export type ListCardsOptions = {
+  typeKeys?: string[];
+  category?: CardCategory;
+  nameQuery?: string;
+  includeDeleted?: boolean;
+  limit?: number;
+};
+
+type CardRow = {
+  id: string; card_type_id: string; type_key: string; name: string; data: string; cover_media_id: string | null;
+  is_sample: number; created_at: string; updated_at: string; deleted_at: string | null;
+};
+
+const CARD_SELECT = `SELECT c.id, c.card_type_id, t.key AS type_key, c.name, c.data, c.cover_media_id, c.is_sample,
+  c.created_at, c.updated_at, c.deleted_at FROM card c JOIN card_type t ON t.id = c.card_type_id`;
+
+const toCard = (r: CardRow): Card => ({
+  id: r.id, typeId: r.card_type_id, typeKey: r.type_key, name: r.name, data: JSON.parse(r.data) as CardData,
+  coverMediaId: r.cover_media_id, isSample: r.is_sample === 1, createdAt: r.created_at, updatedAt: r.updated_at,
+  deletedAt: r.deleted_at,
+});
+
+const escapeLike = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
+
+/** "main_guns.gun" → "Main guns › Gun", using labels from the type's field definitions. */
+export function fieldPathLabel(type: CardType, path: string): string {
+  const parts = path.split('.');
+  const labels: string[] = [];
+  let cols: ColumnDef[] = type.groups.flatMap((g) => g.fields);
+  for (const part of parts) {
+    const col = cols.find((c) => c.key === part);
+    labels.push(col?.label ?? part);
+    cols = col && isRowsConfig(col.config) ? col.config.columns : [];
+  }
+  return labels.join(' › ');
+}
+
+export class CardRepo {
+  constructor(
+    private readonly db: SqlDriver,
+    private readonly types: CardTypeRepo,
+    private readonly ids: IdGen,
+    private readonly clock: Clock,
+  ) {}
+
+  private defaultName(type: CardType): string {
+    return `Untitled ${type.name}`;
+  }
+
+  private normalizeData(type: CardType, data: CardData): CardData {
+    const out: CardData = {};
+    for (const [key, value] of Object.entries(data)) {
+      const def = findField(type, key);
+      if (!def) throw new FieldValueError(key, 'unknown field');
+      if (def.kind === 'computed') throw new FieldValueError(key, 'is computed and cannot be set');
+      const v = normalizeValue(def, value, this.ids);
+      if (v !== undefined) out[key] = v;
+    }
+    return out;
+  }
+
+  private async writeRefs(tx: SqlDriver, type: CardType, cardId: string, data: CardData): Promise<void> {
+    await tx.execute('DELETE FROM card_ref WHERE card_id = ?', [cardId]);
+    for (const r of extractRefs(type, data)) {
+      await tx.execute('INSERT INTO card_ref (card_id, field_path, target_card_id) VALUES (?, ?, ?)', [cardId, r.fieldPath, r.targetId]);
+    }
+  }
+
+  async create(input: { typeKey: string; name?: string; data?: CardData; isSample?: boolean }): Promise<Card> {
+    const type = await this.types.get(input.typeKey);
+    const data = this.normalizeData(type, input.data ?? {});
+    const name = input.name?.trim() || this.defaultName(type);
+    const id = this.ids();
+    const now = this.clock();
+    await this.db.transaction(async (tx) => {
+      await tx.execute(
+        `INSERT INTO card (id, card_type_id, name, name_fold, data, is_sample, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [id, type.id, name, foldText(name), JSON.stringify(data), input.isSample ? 1 : 0, now, now],
+      );
+      await this.writeRefs(tx, type, id, data);
+    });
+    return (await this.get(id))!;
+  }
+
+  async get(id: string, opts: { includeDeleted?: boolean } = {}): Promise<Card | null> {
+    const [row] = await this.db.query<CardRow>(
+      `${CARD_SELECT} WHERE c.id = ?${opts.includeDeleted ? '' : ' AND c.deleted_at IS NULL'}`, [id],
+    );
+    return row ? toCard(row) : null;
+  }
+
+  private async requireLive(id: string): Promise<Card> {
+    const card = await this.get(id);
+    if (!card) throw new Error(`Card not found: ${id}`);
+    return card;
+  }
+
+  async list(opts: ListCardsOptions = {}): Promise<CardSummary[]> {
+    const where: string[] = [];
+    const params: SqlValue[] = [];
+    if (!opts.includeDeleted) where.push('c.deleted_at IS NULL');
+    if (opts.typeKeys?.length) {
+      where.push(`t.key IN (${opts.typeKeys.map(() => '?').join(', ')})`);
+      params.push(...opts.typeKeys);
+    }
+    if (opts.category) {
+      where.push('t.category = ?');
+      params.push(opts.category);
+    }
+    const q = opts.nameQuery ? foldText(opts.nameQuery) : '';
+    if (q) {
+      where.push("c.name_fold LIKE ? ESCAPE '\\'");
+      params.push(`%${escapeLike(q)}%`);
+    }
+    const sql = `SELECT c.id, t.key AS type_key, c.name, c.updated_at, c.deleted_at
+                   FROM card c JOIN card_type t ON t.id = c.card_type_id
+                  ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
+                  ORDER BY c.name_fold, c.id
+                  ${opts.limit ? `LIMIT ${Math.max(1, Math.trunc(opts.limit))}` : ''}`;
+    const rows = await this.db.query<{ id: string; type_key: string; name: string; updated_at: string; deleted_at: string | null }>(sql, params);
+    return rows.map((r) => ({ id: r.id, typeKey: r.type_key, name: r.name, updatedAt: r.updated_at, deletedAt: r.deleted_at }));
+  }
+
+  async rename(id: string, name: string): Promise<Card> {
+    const card = await this.requireLive(id);
+    const type = await this.types.get(card.typeKey);
+    const clean = name.trim() || this.defaultName(type);
+    await this.db.execute('UPDATE card SET name = ?, name_fold = ?, updated_at = ? WHERE id = ?', [clean, foldText(clean), this.clock(), id]);
+    return (await this.get(id))!;
+  }
+
+  /** Sets (or, with undefined, clears) one field. Validation happens before anything is written. */
+  async setField(id: string, fieldKey: string, value: FieldValue | undefined): Promise<Card> {
+    const card = await this.requireLive(id);
+    const type = await this.types.get(card.typeKey);
+    const def = findField(type, fieldKey);
+    if (!def) throw new FieldValueError(fieldKey, 'unknown field');
+    if (def.kind === 'computed') throw new FieldValueError(fieldKey, 'is computed and cannot be set');
+    const normalized = normalizeValue(def, value, this.ids);
+    await this.db.transaction(async (tx) => {
+      const [row] = await tx.query<{ data: string }>('SELECT data FROM card WHERE id = ?', [id]);
+      const data = JSON.parse(row!.data) as CardData;
+      if (normalized === undefined) delete data[fieldKey];
+      else data[fieldKey] = normalized;
+      await tx.execute('UPDATE card SET data = ?, updated_at = ? WHERE id = ?', [JSON.stringify(data), this.clock(), id]);
+      await this.writeRefs(tx, type, id, data);
+    });
+    return (await this.get(id))!;
+  }
+
+  async softDelete(id: string): Promise<void> {
+    const now = this.clock();
+    await this.db.execute('UPDATE card SET deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL', [now, now, id]);
+  }
+
+  async restore(id: string): Promise<void> {
+    await this.db.execute('UPDATE card SET deleted_at = NULL, updated_at = ? WHERE id = ?', [this.clock(), id]);
+  }
+
+  async outgoingRefs(id: string): Promise<RefLink[]> {
+    const card = await this.get(id, { includeDeleted: true });
+    if (!card) return [];
+    const type = await this.types.get(card.typeKey);
+    const rows = await this.db.query<{ field_path: string; target_id: string; target_name: string; target_type: string; target_deleted: string | null }>(
+      `SELECT r.field_path, r.target_card_id AS target_id, t.name AS target_name, tt.key AS target_type, t.deleted_at AS target_deleted
+         FROM card_ref r
+         JOIN card t ON t.id = r.target_card_id
+         JOIN card_type tt ON tt.id = t.card_type_id
+        WHERE r.card_id = ?
+        ORDER BY r.field_path, t.name_fold`,
+      [id],
+    );
+    return rows.map((r) => ({
+      cardId: card.id, cardName: card.name, cardTypeKey: card.typeKey, fieldPath: r.field_path,
+      fieldLabel: fieldPathLabel(type, r.field_path), targetId: r.target_id, targetName: r.target_name,
+      targetTypeKey: r.target_type, targetDeleted: r.target_deleted !== null,
+    }));
+  }
+
+  async backlinks(id: string): Promise<RefLink[]> {
+    const target = await this.get(id, { includeDeleted: true });
+    if (!target) return [];
+    const rows = await this.db.query<{ card_id: string; card_name: string; card_type: string; field_path: string }>(
+      `SELECT r.card_id, c.name AS card_name, ct.key AS card_type, r.field_path
+         FROM card_ref r
+         JOIN card c ON c.id = r.card_id AND c.deleted_at IS NULL
+         JOIN card_type ct ON ct.id = c.card_type_id
+        WHERE r.target_card_id = ?
+        ORDER BY ct.sort_order, c.name_fold, r.field_path`,
+      [id],
+    );
+    const out: RefLink[] = [];
+    for (const r of rows) {
+      const type = await this.types.get(r.card_type);
+      out.push({
+        cardId: r.card_id, cardName: r.card_name, cardTypeKey: r.card_type, fieldPath: r.field_path,
+        fieldLabel: fieldPathLabel(type, r.field_path), targetId: target.id, targetName: target.name,
+        targetTypeKey: target.typeKey, targetDeleted: target.deletedAt !== null,
+      });
+    }
+    return out;
+  }
+}
