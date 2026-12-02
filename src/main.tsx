@@ -7,6 +7,7 @@ import { App } from './ui/App';
 import { pendingSaves } from './ui/pending-saves';
 import { bootstrap } from './core/bootstrap';
 import { createTauriPlatform } from './platform/tauri/platform';
+import { installCloseGuard } from './platform/tauri/close-guard';
 
 const root = createRoot(document.getElementById('root')!);
 
@@ -16,6 +17,7 @@ window.addEventListener('beforeunload', () => {
 
 async function start() {
   try {
+    await installCloseGuard(() => pendingSaves.flush());
     const repos = await bootstrap(await createTauriPlatform());
     root.render(
       <StrictMode>
