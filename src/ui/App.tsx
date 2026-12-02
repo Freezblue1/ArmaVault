@@ -5,6 +5,7 @@ import type { Repositories } from '../core/repo';
 import { RepoProvider } from './repo-context';
 import { Sidebar } from './shell/Sidebar';
 import { CardView } from './card/CardView';
+import { ToastProvider } from './card/UndoToast';
 import { useCards } from './queries';
 
 export function AppProviders(props: { repos: Repositories; children: ReactNode }) {
@@ -20,12 +21,14 @@ export function AppProviders(props: { repos: Repositories; children: ReactNode }
 
 function Shell() {
   return (
-    <div className="shell">
-      <Sidebar />
-      <main className="main">
-        <Outlet />
-      </main>
-    </div>
+    <ToastProvider>
+      <div className="shell">
+        <Sidebar />
+        <main className="main">
+          <Outlet />
+        </main>
+      </div>
+    </ToastProvider>
   );
 }
 

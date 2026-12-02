@@ -1,5 +1,7 @@
 import { useState } from 'react';
-import { useParams } from 'react-router';
+import { useNavigate, useParams } from 'react-router';
+import { LinkedPanel } from './LinkedPanel';
+import { useToast } from './UndoToast';
 import { useQueryClient } from '@tanstack/react-query';
 import type { Card, CardType } from '../../core/domain/types';
 import { TypeIcon } from '../icons';
@@ -82,6 +84,33 @@ function CardName(props: { card: Card }) {
   );
 }
 
+function DeleteButton(props: { card: Card }) {
+  const repos = useRepos();
+  const client = useQueryClient();
+  const navigate = useNavigate();
+  const toast = useToast();
+  const { id, name } = props.card;
+  const remove = async () => {
+    await repos.cards.softDelete(id);
+    await invalidateCards(client);
+    void navigate('/');
+    toast.show({
+      message: `Deleted “${name}”.`,
+      actionLabel: 'Undo',
+      onAction: async () => {
+        await repos.cards.restore(id);
+        await invalidateCards(client);
+        void navigate(`/card/${id}`);
+      },
+    });
+  };
+  return (
+    <button type="button" className="btn btn-quiet btn-danger" data-testid="delete-card" onClick={() => void remove()}>
+      Delete card
+    </button>
+  );
+}
+
 function CardBody(props: { card: Card; type: CardType }) {
   const { card, type } = props;
   const unitSystem = useUnitSystem();
@@ -111,6 +140,7 @@ function CardBody(props: { card: Card; type: CardType }) {
               onClick={() => setHideEmpty((h) => !h)}>
               Hide empty fields
             </button>
+            <DeleteButton card={card} />
           </div>
         </header>
         <div className="gallery-strip">Photos and drawings will appear here once image support arrives.</div>
@@ -129,7 +159,7 @@ function CardBody(props: { card: Card; type: CardType }) {
           />
         ))}
       </article>
-      <aside aria-label="Linked cards" />
+      <LinkedPanel cardId={card.id} />
     </div>
   );
 }
