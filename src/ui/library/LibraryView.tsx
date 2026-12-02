@@ -6,6 +6,7 @@ import { GridView } from './GridView';
 import { LibraryToolbar } from './LibraryToolbar';
 import { FilterBar } from './filters/FilterBar';
 import { OpenSearchButton } from '../search/QuickSearch';
+import { SelectionBar } from './SelectionBar';
 import { DEFAULT_COLUMNS, TableView } from './TableView';
 import { DEFAULT_QUERY, useLibraryQuery } from './useLibraryQuery';
 
@@ -45,8 +46,10 @@ export function LibraryView(props: {
   base?: Condition[];
   initial?: LibraryQuery;
   emptyText?: ReactNode;
-  actions?: ReactNode;
-  selectionActions?: (ids: string[], clear: () => void) => ReactNode;
+  /** Header actions; receives the current query (e.g. to save or update a smart collection). */
+  actions?: (query: LibraryQuery) => ReactNode;
+  /** Set on a collection page: the selection bar offers "Remove from this collection". */
+  collectionId?: string;
 }) {
   const [query, setQuery] = useLibraryQuery(props.initial ?? DEFAULT_QUERY);
   const base = props.base;
@@ -73,7 +76,7 @@ export function LibraryView(props: {
       <header className="library-head">
         <h1 className="library-title">{props.title}</h1>
         <OpenSearchButton />
-        {props.actions}
+        {props.actions?.(query)}
         <span className="result-count" data-testid="result-count">
           {search.data ? `${search.data.total} ${search.data.total === 1 ? 'card' : 'cards'}` : ''}
         </span>
@@ -81,7 +84,9 @@ export function LibraryView(props: {
       <div className="library-controls">
         <LibraryToolbar query={query} onChange={setQuery} paths={paths} columns={columns} selectedCount={selected.size} />
         <FilterBar query={query} onChange={setQuery} types={visibleTypes(effective.conditions)} />
-        {selected.size > 0 && props.selectionActions?.([...selected], () => setSelected(new Set()))}
+        {selected.size > 0 && (
+          <SelectionBar ids={[...selected]} clear={() => setSelected(new Set())} {...(props.collectionId ? { collectionId: props.collectionId } : {})} />
+        )}
       </div>
       <div className="library-scroll" ref={ref} onScroll={onScroll}>
         {search.data && items.length === 0 ? (

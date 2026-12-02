@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router';
 import { useInlineEdit, type Parsed } from '../fields/useInlineEdit';
 import { LinkedPanel } from './LinkedPanel';
+import { AddToCollection, CardTags } from './CardTags';
 import { useToast } from './UndoToast';
 import { useQueryClient } from '@tanstack/react-query';
 import type { Card, CardType, FieldValue } from '../../core/domain/types';
@@ -149,9 +150,11 @@ function CardBody(props: { card: Card; type: CardType }) {
                 <span className="card-meta-item" key={n}>{nations.find((x) => x.key === n)?.label ?? n}</span>
               ))}
             </div>
+            <CardTags cardId={card.id} />
           </div>
           <div className="card-tools">
             <BackButton />
+            <AddToCollection cardId={card.id} />
             <button type="button" className="btn btn-quiet" data-testid="toggle-hide-empty" aria-pressed={hideEmpty}
               onClick={() => setHideEmpty((h) => !h)}>
               Hide empty fields
