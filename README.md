@@ -1,0 +1,45 @@
+# Armory Codex
+
+A personal desktop knowledge base for tanks and military aircraft. Each vehicle is a card with
+structured data and free notes; cards link to the guns, engines and conflicts they share.
+
+Status: Phase 1 (foundations) of six. See [CHANGELOG.md](CHANGELOG.md) and the
+[design](docs/superpowers/specs/2026-12-02-armory-codex-design.md).
+
+## Prerequisites (Windows)
+
+- Node.js 24 or newer (uses the built-in `node:sqlite` for tests)
+- Rust (stable, MSVC toolchain) and Visual Studio Build Tools with C++
+- Microsoft Edge WebView2 (included with Windows 11)
+
+## Run
+
+```powershell
+npm install
+npm run tauri dev
+```
+
+## Test
+
+```powershell
+npm test                 # unit and component tests (Vitest)
+cargo test --manifest-path src-tauri/Cargo.toml
+npm run test:e2e         # builds the debug app, then drives it with Playwright
+```
+
+Set `E2E_SKIP_BUILD=1` to reuse an existing debug build for end-to-end tests.
+
+## Where your data lives
+
+The library folder holds `armory.db`, a `media/` folder and `snapshots/` (a daily copy of the
+database, the last 7 kept, plus a copy before any upgrade). By default it is
+`%APPDATA%\com.armorycodex.desktop\library`. Set the environment variable `ARMORY_LIBRARY_DIR`
+to use another folder (the tests do this).
+
+## Code layout
+
+- `src/core` — domain, field system, units, calculators, migrations and repositories. Plain
+  TypeScript with no Tauri, React or DOM imports, so it can run on a phone or a server later.
+- `src/platform` — adapters: the Tauri bridge for the app, Node for tests and scripts.
+- `src/ui` — the React interface; it reaches data only through repositories.
+- `src-tauri` — the thin Rust SQLite bridge and window handling.
