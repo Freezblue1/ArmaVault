@@ -4,17 +4,26 @@ import { CardRepo } from './card-repo';
 import { CardTypeRepo } from './card-type-repo';
 import { ChoiceRepo } from './choice-repo';
 import { LibraryRepo } from './library-repo';
+import { TagRepo } from './tag-repo';
+import { CollectionRepo } from './collection-repo';
+import { SmartCollectionRepo } from './smart-repo';
 
 export { CardRepo, fieldPathLabel, type ListCardsOptions, type RefLink } from './card-repo';
 export { CardTypeRepo } from './card-type-repo';
 export { ChoiceRepo } from './choice-repo';
 export { LibraryRepo, type IndexedPath, type QuickResult } from './library-repo';
+export { TagRepo, TAG_COLORS, type Tag } from './tag-repo';
+export { CollectionRepo, type Collection } from './collection-repo';
+export { SmartCollectionRepo, type SmartCollection } from './smart-repo';
 
 export interface Repositories {
   cardTypes: CardTypeRepo;
   choices: ChoiceRepo;
   cards: CardRepo;
   library: LibraryRepo;
+  tags: TagRepo;
+  collections: CollectionRepo;
+  smart: SmartCollectionRepo;
 }
 
 export function createRepositories(db: SqlDriver, opts: { ids?: IdGen; clock?: Clock } = {}): Repositories {
@@ -26,5 +35,8 @@ export function createRepositories(db: SqlDriver, opts: { ids?: IdGen; clock?: C
     choices: new ChoiceRepo(db, ids, clock),
     cards: new CardRepo(db, cardTypes, ids, clock),
     library: new LibraryRepo(db, cardTypes),
+    tags: new TagRepo(db, ids, clock),
+    collections: new CollectionRepo(db, ids, clock),
+    smart: new SmartCollectionRepo(db, ids, clock),
   };
 }
