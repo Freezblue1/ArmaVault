@@ -1,0 +1,61 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { existsSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { bootstrap, type Platform } from '../../../src/core/bootstrap';
+import { MIGRATIONS } from '../../../src/core/db/migrations';
+import { NodeSqlDriver } from '../../../src/platform/node/node-driver';
+import { NodeFileSystem } from '../../../src/platform/node/node-fs';
+import { makeTempDir } from '../../helpers/tmp';
+
+describe('bootstrap', () => {
+  let tmp: ReturnType<typeof makeTempDir>;
+  const open = (): Platform => ({
+    db: NodeSqlDriver.open(join(tmp.dir, 'armory.db')),
+    fs: new NodeFileSystem(),
+    libraryDir: tmp.dir,
+  });
+  const now = new Date('2026-12-02T10:00:00Z');
+
+  beforeEach(() => {
+    tmp = makeTempDir();
+  });
+  afterEach(() => tmp.cleanup());
+
+  it('prepares the library and returns working repositories', async () => {
+    const p = open();
+    const repos = await bootstrap(p, { now });
+    const card = await repos.cards.create({ typeKey: 'tank', name: 'Tiger I' });
+    expect(card.name).toBe('Tiger I');
+    expect(existsSync(join(tmp.dir, 'media'))).toBe(true);
+    expect(readdirSync(join(tmp.dir, 'snapshots'))).toEqual(['armory-2026-12-02.db']);
+    await p.db.close();
+  });
+
+  it('takes no second snapshot on the same day and keeps data across reopen', async () => {
+    const p1 = open();
+    const repos1 = await bootstrap(p1, { now });
+    await repos1.cards.create({ typeKey: 'aircraft', name: 'Bf 109 G-6' });
+    await p1.db.close();
+
+    const p2 = open();
+    const repos2 = await bootstrap(p2, { now });
+    expect((await repos2.cards.list()).map((c) => c.name)).toEqual(['Bf 109 G-6']);
+    expect(readdirSync(join(tmp.dir, 'snapshots'))).toEqual(['armory-2026-12-02.db']);
+    await p2.db.close();
+  });
+
+  it('snapshots before upgrading an existing database', async () => {
+    const p1 = open();
+    await bootstrap(p1, { now });
+    await p1.db.close();
+
+    const p2 = open();
+    const v2 = { version: 2, name: 'test', up: (db: Platform['db']) => db.exec('CREATE TABLE extra (x)') };
+    await bootstrap(p2, { now, migrations: [...MIGRATIONS, v2] });
+    expect(readdirSync(join(tmp.dir, 'snapshots')).sort()).toEqual([
+      'armory-2026-12-02-pre-migration-v2.db',
+      'armory-2026-12-02.db',
+    ]);
+    await p2.db.close();
+  });
+});
