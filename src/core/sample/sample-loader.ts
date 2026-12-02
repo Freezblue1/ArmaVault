@@ -1,0 +1,117 @@
+import type { SqlDriver } from '../db/driver';
+import { parseFuzzy } from '../domain/fuzzy-date';
+import { isRowsConfig, type CardData, type ChoiceConfig, type ColumnDef, type FieldValue } from '../domain/types';
+import { findField } from '../fields/normalize';
+import type { Repositories } from '../repo';
+import type { CardTypeRepo } from '../repo/card-type-repo';
+import { writeCardIndex } from '../search/index-store';
+import { foldText } from '../text';
+import { SAMPLE_CARDS, type SampleRow, type SampleValue } from './sample-data';
+
+const marks = (n: number) => Array.from({ length: n }, () => '?').join(', ');
+
+export async function countSamples(db: SqlDriver): Promise<number> {
+  const [r] = await db.query<{ n: number }>('SELECT COUNT(*) AS n FROM card WHERE is_sample = 1');
+  return r?.n ?? 0;
+}
+
+/** Adds the sample cards (skipped entirely if any sample card already exists). */
+export async function loadSamples(repos: Repositories, db: SqlDriver): Promise<{ created: number }> {
+  if ((await countSamples(db)) > 0) return { created: 0 };
+  const idOf = new Map<string, string>();
+
+  const choiceKey = async (def: ColumnDef, typeKey: string, label: string): Promise<string> => {
+    const listKey = repos.choices.listKeyFor(def, typeKey);
+    const existing = (await repos.choices.items(listKey)).find((i) => foldText(i.label) === foldText(label));
+    if (existing) return existing.key;
+    const item = await repos.choices.quickAdd(listKey, label);
+    await db.execute('UPDATE choice_item SET is_sample = 1 WHERE id = ?', [item.id]);
+    return item.key;
+  };
+
+  const convert = async (def: ColumnDef, typeKey: string, value: SampleValue): Promise<FieldValue | undefined> => {
+    switch (def.kind) {
+      case 'date': {
+        const d = parseFuzzy(String(value));
+        if (!d) throw new Error(`Bad sample date for ${def.key}: ${String(value)}`);
+        return { v: d };
+      }
+      case 'choice': {
+        const multi = Boolean((def.config as ChoiceConfig).multi);
+        const labels = Array.isArray(value) ? (value as string[]) : [String(value)];
+        const keys: string[] = [];
+        for (const l of labels) keys.push(await choiceKey(def, typeKey, l));
+        return { v: multi ? keys : keys[0] };
+      }
+      case 'reference': {
+        const ref = String(value).replace(/^@/, '');
+        const id = idOf.get(ref);
+        if (!id) throw new Error(`Sample reference to unknown card ${ref}`);
+        return { v: id };
+      }
+      case 'rows': {
+        if (!isRowsConfig(def.config)) return undefined;
+        const rows = [];
+        for (const raw of value as SampleRow[]) {
+          const row: Record<string, FieldValue> = {};
+          for (const [k, v] of Object.entries(raw)) {
+            const col = def.config.columns.find((c) => c.key === k);
+            if (!col) throw new Error(`Sample row column ${def.key}.${k} does not exist`);
+            const fv = await convert(col, typeKey, v);
+            if (fv) row[k] = fv;
+          }
+          rows.push(row);
+        }
+        return { v: rows };
+      }
+      case 'text':
+        return { v: value };
+      default:
+        return { v: value };
+    }
+  };
+
+  for (const sc of SAMPLE_CARDS) {
+    const type = await repos.cardTypes.get(sc.typeKey);
+    const data: CardData = {};
+    for (const [k, v] of Object.entries(sc.data)) {
+      const def = findField(type, k);
+      if (!def) throw new Error(`Sample field ${sc.typeKey}.${k} does not exist`);
+      const fv = await convert(def, sc.typeKey, v);
+      if (fv) data[k] = fv;
+    }
+    const card = await repos.cards.create({ typeKey: sc.typeKey, name: sc.name, data, isSample: true });
+    idOf.set(sc.key, card.id);
+  }
+  return { created: SAMPLE_CARDS.length };
+}
+
+/**
+ * Permanently removes every sample card with its index, links, tags and collection entries.
+ * Sample-created choice items are removed only when no remaining card uses them. Remaining
+ * cards that linked to a sample card are re-indexed (their copied values are dropped).
+ */
+export async function deleteSamples(db: SqlDriver, types: CardTypeRepo): Promise<{ deleted: number }> {
+  return db.transaction(async (tx) => {
+    const ids = (await tx.query<{ id: string }>('SELECT id FROM card WHERE is_sample = 1')).map((r) => r.id);
+    if (!ids.length) return { deleted: 0 };
+    const inIds = `(${marks(ids.length)})`;
+    const referrers = (await tx.query<{ card_id: string }>(
+      `SELECT DISTINCT card_id FROM card_ref WHERE target_card_id IN ${inIds} AND card_id NOT IN ${inIds}`, [...ids, ...ids],
+    )).map((r) => r.card_id);
+
+    for (const table of ['card_index', 'card_fts', 'card_ref', 'card_tag', 'collection_card']) {
+      await tx.execute(`DELETE FROM ${table} WHERE card_id IN ${inIds}`, ids);
+    }
+    await tx.execute(`DELETE FROM card WHERE id IN ${inIds}`, ids);
+    for (const table of ['card_tag', 'collection_card', 'tag', 'collection', 'smart_collection']) {
+      await tx.execute(`DELETE FROM ${table} WHERE is_sample = 1`);
+    }
+    for (const id of referrers) await writeCardIndex(tx, types, id);
+    await tx.execute(
+      `DELETE FROM choice_item WHERE is_sample = 1
+         AND key NOT IN (SELECT key FROM card_index WHERE key IS NOT NULL)`,
+    );
+    return { deleted: ids.length };
+  });
+}
