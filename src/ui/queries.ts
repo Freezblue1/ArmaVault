@@ -1,0 +1,70 @@
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import type { Card, CardCategory, FieldValue, UnitSystem } from '../core/domain/types';
+import { useRepos } from './repo-context';
+import { pendingSaves } from './pending-saves';
+
+export const qk = {
+  cardTypes: ['cardTypes'] as const,
+  cardType: (key: string) => ['cardType', key] as const,
+  cards: ['cards'] as const,
+  cardList: (opts: object) => ['cards', 'list', opts] as const,
+  card: (id: string) => ['cards', 'one', id] as const,
+  refs: (id: string) => ['cards', 'refs', id] as const,
+  choices: (listKey: string) => ['choices', listKey] as const,
+};
+
+export function useCardTypes() {
+  const repos = useRepos();
+  return useQuery({ queryKey: qk.cardTypes, queryFn: () => repos.cardTypes.list() });
+}
+
+export function useCardType(key: string | undefined) {
+  const repos = useRepos();
+  return useQuery({ queryKey: qk.cardType(key ?? ''), queryFn: () => repos.cardTypes.get(key!), enabled: Boolean(key) });
+}
+
+export function useCards(opts: { nameQuery?: string; category?: CardCategory; typeKeys?: string[]; limit?: number }) {
+  const repos = useRepos();
+  return useQuery({ queryKey: qk.cardList(opts), queryFn: () => repos.cards.list(opts) });
+}
+
+export function useCard(id: string) {
+  const repos = useRepos();
+  return useQuery({ queryKey: qk.card(id), queryFn: () => repos.cards.get(id) });
+}
+
+export function useChoices(listKey: string) {
+  const repos = useRepos();
+  return useQuery({ queryKey: qk.choices(listKey), queryFn: () => repos.choices.items(listKey) });
+}
+
+export function useRefs(id: string) {
+  const repos = useRepos();
+  return useQuery({
+    queryKey: qk.refs(id),
+    queryFn: async () => ({ outgoing: await repos.cards.outgoingRefs(id), incoming: await repos.cards.backlinks(id) }),
+  });
+}
+
+/** Refreshes everything derived from cards after a write. */
+export function invalidateCards(client: QueryClient): Promise<void> {
+  return client.invalidateQueries({ queryKey: qk.cards });
+}
+
+export function useSetField(cardId: string) {
+  const repos = useRepos();
+  const client = useQueryClient();
+  return useMutation<Card, Error, { key: string; value: FieldValue | undefined }>({
+    mutationFn: ({ key, value }) => pendingSaves.track(repos.cards.setField(cardId, key, value)),
+    onSuccess: (card) => {
+      client.setQueryData(qk.card(cardId), card);
+      void client.invalidateQueries({ queryKey: qk.refs(cardId) });
+      void client.invalidateQueries({ queryKey: ['cards', 'refs'] });
+    },
+  });
+}
+
+/** Phase 1 shows metric; the toggle arrives in phase 6. */
+export function useUnitSystem(): UnitSystem {
+  return 'metric';
+}
