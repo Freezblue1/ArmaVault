@@ -4,7 +4,7 @@ import {
   type FieldValue,
 } from '../domain/types';
 import { FieldValueError, findField, normalizeValue } from '../fields/normalize';
-import { extractRefs } from '../fields/refs';
+import { reindexReferrers, writeCardIndex } from '../search/index-store';
 import type { Clock, IdGen } from '../ids';
 import { foldText } from '../text';
 import type { CardTypeRepo } from './card-type-repo';
@@ -82,11 +82,10 @@ export class CardRepo {
     return out;
   }
 
-  private async writeRefs(tx: SqlDriver, type: CardType, cardId: string, data: CardData): Promise<void> {
-    await tx.execute('DELETE FROM card_ref WHERE card_id = ?', [cardId]);
-    for (const r of extractRefs(type, data)) {
-      await tx.execute('INSERT INTO card_ref (card_id, field_path, target_card_id) VALUES (?, ?, ?)', [cardId, r.fieldPath, r.targetId]);
-    }
+  /** Rewrites this card's links and search index, then refreshes cards that hold copies of its values. */
+  private async reindex(tx: SqlDriver, cardId: string): Promise<void> {
+    await writeCardIndex(tx, this.types, cardId);
+    await reindexReferrers(tx, this.types, cardId);
   }
 
   async create(input: { typeKey: string; name?: string; data?: CardData; isSample?: boolean }): Promise<Card> {
@@ -101,7 +100,7 @@ export class CardRepo {
          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
         [id, type.id, name, foldText(name), JSON.stringify(data), input.isSample ? 1 : 0, now, now],
       );
-      await this.writeRefs(tx, type, id, data);
+      await this.reindex(tx, id);
     });
     return (await this.get(id))!;
   }
@@ -149,7 +148,10 @@ export class CardRepo {
     const card = await this.requireLive(id);
     const type = await this.types.get(card.typeKey);
     const clean = name.trim() || this.defaultName(type);
-    await this.db.execute('UPDATE card SET name = ?, name_fold = ?, updated_at = ? WHERE id = ?', [clean, foldText(clean), this.clock(), id]);
+    await this.db.transaction(async (tx) => {
+      await tx.execute('UPDATE card SET name = ?, name_fold = ?, updated_at = ? WHERE id = ?', [clean, foldText(clean), this.clock(), id]);
+      await this.reindex(tx, id);
+    });
     return (await this.get(id))!;
   }
 
@@ -167,7 +169,7 @@ export class CardRepo {
       if (normalized === undefined) delete data[fieldKey];
       else data[fieldKey] = normalized;
       await tx.execute('UPDATE card SET data = ?, updated_at = ? WHERE id = ?', [JSON.stringify(data), this.clock(), id]);
-      await this.writeRefs(tx, type, id, data);
+      await this.reindex(tx, id);
     });
     return (await this.get(id))!;
   }

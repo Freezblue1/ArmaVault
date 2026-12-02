@@ -29,12 +29,12 @@ export class CardTypeRepo {
   }
 
   /** Loads a type with its groups and fields. Cached until invalidate(). */
-  async get(key: string): Promise<CardType> {
+  async get(key: string, db: SqlDriver = this.db): Promise<CardType> {
     const cached = this.cache.get(key);
     if (cached) return cached;
-    const [row] = await this.db.query<TypeRow>('SELECT * FROM card_type WHERE key = ? AND deleted_at IS NULL', [key]);
+    const [row] = await db.query<TypeRow>('SELECT * FROM card_type WHERE key = ? AND deleted_at IS NULL', [key]);
     if (!row) throw new Error(`Unknown card type: ${key}`);
-    const fieldRows = await this.db.query<FieldRow>(
+    const fieldRows = await db.query<FieldRow>(
       `SELECT g.id AS group_id, g.key AS group_key, g.label AS group_label, ctg.sort_order AS group_order,
               f.id, f.key, f.label, f.kind, f.config, f.help, f.sort_order, f.is_builtin, f.hidden
          FROM card_type_group ctg

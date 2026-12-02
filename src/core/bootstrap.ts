@@ -6,6 +6,7 @@ import type { FileSystem } from './fs';
 import { defaultClock, defaultIdGen } from './ids';
 import { createRepositories, type Repositories } from './repo';
 import { runSnapshot } from './snapshot';
+import { INDEX_VERSION, INDEX_VERSION_SETTING, rebuildAll } from './search/index-store';
 
 export type Platform = { db: SqlDriver; fs: FileSystem; libraryDir: string };
 
@@ -29,6 +30,16 @@ export async function bootstrap(
     if (from > 0) await runSnapshot(db, fs, snapshotsDir, now, { force: `pre-migration-v${target}` });
   });
   await installBuiltins(db, defaultIdGen, defaultClock);
+  const repos = createRepositories(db);
+  const [v] = await db.query<{ value: string }>('SELECT value FROM setting WHERE key = ?', [INDEX_VERSION_SETTING]);
+  if (v?.value !== String(INDEX_VERSION)) {
+    await rebuildAll(db, repos.cardTypes);
+    await db.execute(
+      `INSERT INTO setting (key, value, updated_at) VALUES (?, ?, ?)
+       ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+      [INDEX_VERSION_SETTING, String(INDEX_VERSION), defaultClock()],
+    );
+  }
   await runSnapshot(db, fs, snapshotsDir, now);
-  return createRepositories(db);
+  return repos;
 }
