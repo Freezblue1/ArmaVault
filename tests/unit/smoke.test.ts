@@ -10,3 +10,11 @@ describe('toolchain', () => {
     expect(typeof sqlite.DatabaseSync).toBe('function');
   });
 });
+
+describe('joinPath', () => {
+  it('joins with single separators', async () => {
+    const { joinPath } = await import('../../src/core/fs');
+    expect(joinPath('C:\\lib\\', '/snapshots/', 'a.db')).toBe('C:\\lib/snapshots/a.db');
+    expect(joinPath('/tmp/x', 'media')).toBe('/tmp/x/media');
+  });
+});
