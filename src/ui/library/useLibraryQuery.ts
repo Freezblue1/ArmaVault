@@ -2,6 +2,9 @@ import { useCallback, useMemo } from 'react';
 import { useSearchParams } from 'react-router';
 import type { LibraryQuery } from '../../core/search/query-types';
 
+/** Session key holding the library page's current filter (used by the graph's "Add from"). */
+export const LIBRARY_QUERY_KEY = 'armory.library.query';
+
 export const DEFAULT_QUERY: LibraryQuery = { conditions: [], sort: { path: '$name', dir: 'asc' }, view: 'grid' };
 
 export function encodeQuery(q: LibraryQuery): string {

@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Condition, LibraryQuery } from '../../core/search/query-types';
@@ -6,6 +6,13 @@ import { invalidateCards, invalidateOrganize, useCollections, useTags } from '..
 import { useRepos } from '../repo-context';
 import { LibraryView } from './LibraryView';
 import { SaveSmart, ViewActions } from './ViewActions';
+import { encodeQuery, LIBRARY_QUERY_KEY } from './useLibraryQuery';
+
+/** Remembers the library's current filter for this session. */
+function RememberQuery(props: { query: LibraryQuery }) {
+  useEffect(() => sessionStorage.setItem(LIBRARY_QUERY_KEY, encodeQuery(props.query)), [props.query]);
+  return null;
+}
 
 function useSaveSmart() {
   const repos = useRepos();
@@ -21,7 +28,7 @@ export function LibraryHome() {
   return (
     <LibraryView
       title="Library"
-      actions={(q) => <SaveSmart onSave={(name) => save(name, q)} />}
+      actions={(q) => <><RememberQuery query={q} /><SaveSmart onSave={(name) => save(name, q)} /></>}
       emptyText={<>No cards yet. Create one with <strong>New card</strong>, or load the sample vehicles in Settings.</>}
     />
   );

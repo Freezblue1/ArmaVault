@@ -15,6 +15,7 @@ export type GraphEdge = {
   typeKey?: string;
   label: string;
 };
+export type CardBrief = Omit<GraphNode, 'x' | 'y' | 'pinned'>;
 export type NodePlacement = { cardId: string; x: number; y: number; pinned: boolean };
 export type GraphLayout = { id: string; name: string; show: GraphShow; nodes: GraphNode[] };
 
@@ -86,6 +87,24 @@ export class GraphRepo {
         x: r.x, y: r.y, pinned: r.pinned === 1,
       })),
     };
+  }
+
+  /** Name, type and service years of the live cards among `cardIds`, ordered by name. */
+  async describe(cardIds: string[]): Promise<CardBrief[]> {
+    const rows: { id: string; name: string; type_key: string; fold: string; entry: number | null; retired: number | null }[] = [];
+    for (let i = 0; i < cardIds.length; i += CHUNK) {
+      const part = cardIds.slice(i, i + CHUNK);
+      rows.push(...(await this.db.query<(typeof rows)[number]>(
+        `SELECT c.id, c.name, c.name_fold AS fold, t.key AS type_key,
+                (SELECT MIN(d_start) FROM card_index WHERE card_id = c.id AND path = 'service_entry') AS entry,
+                (SELECT MAX(d_end) FROM card_index WHERE card_id = c.id AND path = 'retirement') AS retired
+           FROM card c JOIN card_type t ON t.id = c.card_type_id
+          WHERE c.deleted_at IS NULL AND c.id IN (${marks(part.length)})`,
+        part,
+      )));
+    }
+    rows.sort((x, y) => (x.fold < y.fold ? -1 : x.fold > y.fold ? 1 : 0));
+    return rows.map((r) => ({ cardId: r.id, name: r.name, typeKey: r.type_key, years: serviceYears(r.entry, r.retired) }));
   }
 
   async create(name: string, from?: { show: GraphShow; nodes: NodePlacement[] }): Promise<string> {

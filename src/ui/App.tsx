@@ -10,6 +10,7 @@ import { ToastProvider } from './card/UndoToast';
 import { CollectionPage, LibraryHome, SmartPage, TagPage } from './library/routes';
 import { SettingsView } from './settings/SettingsView';
 import { LineagePage } from './lineage/LineagePage';
+import { GraphPage } from './graph/GraphPage';
 import { QuickSearch } from './search/QuickSearch';
 
 export function AppProviders(props: { repos: Repositories; children: ReactNode }) {
@@ -52,6 +53,8 @@ export function AppRoutes() {
         <Route path="card/:id" element={<CardView />} />
         <Route path="settings" element={<SettingsView />} />
         <Route path="lineage" element={<LineagePage />} />
+        <Route path="graph" element={<GraphPage />} />
+        <Route path="graph/:layoutId" element={<GraphPage />} />
       </Route>
     </Routes>
   );

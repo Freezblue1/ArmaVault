@@ -1,0 +1,137 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router';
+import {
+  Controls, Handle, Position, ReactFlow, ReactFlowProvider, type Edge, type Node, type NodeChange, type NodeProps,
+} from '@xyflow/react';
+import '@xyflow/react/dist/style.css';
+import type { CardBrief, GraphEdge, NodePlacement } from '../../core/repo';
+import { TypeIcon } from '../icons';
+import { useCardTypes } from '../queries';
+
+/** Colour and dash of each kind of line, and its legend wording (Phase 4 design §7). */
+export const LINE_KINDS: Record<string, { label: string; color: string; dash?: string; width: number }> = {
+  lineage: { label: 'Lineage', color: '#1d2321', width: 2.5 },
+  rival: { label: 'Rivals', color: '#9c2f22', width: 2 },
+  shared: { label: 'Shared design', color: '#4a5a26', width: 2 },
+  together: { label: 'Fought together', color: '#2f5d8a', width: 2 },
+  custom: { label: 'Custom', color: '#7a4b8c', width: 2 },
+  parts: { label: 'Shared parts', color: '#8a6a2f', dash: '6 4', width: 1.5 },
+  links: { label: 'Links', color: '#59625d', dash: '2 4', width: 1.5 },
+};
+
+export const lineKind = (e: GraphEdge): string => (e.kind === 'relation' ? e.category ?? 'custom' : e.kind === 'shared' ? 'parts' : 'links');
+
+/** Applies React Flow moves to the saved placements; a dragged card becomes pinned. */
+export function applyNodeChanges(nodes: NodePlacement[], changes: NodeChange[]): NodePlacement[] {
+  const moves = new Map<string, { x: number; y: number }>();
+  for (const c of changes) if (c.type === 'position' && c.position) moves.set(c.id, c.position);
+  if (!moves.size) return nodes;
+  return nodes.map((n) => {
+    const m = moves.get(n.cardId);
+    return m ? { cardId: n.cardId, x: Math.round(m.x), y: Math.round(m.y), pinned: true } : n;
+  });
+}
+
+type CardNodeData = {
+  cardId: string; name: string; icon: string; years: string; pinned: boolean;
+  onExpand: (id: string) => void; onRemove: (id: string) => void;
+};
+
+function CardNode(props: NodeProps<Node<CardNodeData>>) {
+  const d = props.data;
+  return (
+    <div className={`lineage-node graph-node${d.pinned ? ' pinned' : ''}`} data-testid={`graph-node-${d.cardId}`}>
+      <Handle type="target" position={Position.Left} isConnectable={false} />
+      <div className="graph-node-head">
+        <span className="lineage-icon"><TypeIcon icon={d.icon} /></span>
+        {d.pinned && <span className="graph-pin" title="Pinned: Arrange leaves it where you put it">pinned</span>}
+        <span className="graph-node-actions">
+          <button type="button" className="btn btn-quiet nodrag nopan" data-testid={`graph-expand-${d.cardId}`}
+            aria-label={`Show neighbours of ${d.name}`} title="Show neighbours" onClick={() => d.onExpand(d.cardId)}>+</button>
+          <button type="button" className="btn btn-quiet nodrag nopan" data-testid={`graph-remove-${d.cardId}`}
+            aria-label={`Remove ${d.name} from the canvas`} title="Remove from canvas" onClick={() => d.onRemove(d.cardId)}>×</button>
+        </span>
+      </div>
+      <Link to={`/card/${d.cardId}`} className="lineage-name nodrag nopan">{d.name}</Link>
+      {d.years && <span className="lineage-years">{d.years}</span>}
+      <Handle type="source" position={Position.Right} isConnectable={false} />
+    </div>
+  );
+}
+
+const nodeTypes = { card: CardNode };
+
+export function GraphCanvas(props: {
+  nodes: NodePlacement[];
+  briefs: Map<string, CardBrief>;
+  edges: GraphEdge[];
+  onMove: (changes: NodeChange[]) => void;
+  onExpand: (id: string) => void;
+  onRemove: (id: string) => void;
+}) {
+  const types = useCardTypes().data;
+  const { briefs, onExpand, onRemove } = props;
+  const [flowNodes, setFlowNodes] = useState<Node<CardNodeData>[]>([]);
+
+  useEffect(() => {
+    const iconOf = (k: string) => types?.find((t) => t.key === k)?.icon ?? '';
+    setFlowNodes((prev) => {
+      const old = new Map(prev.map((n) => [n.id, n]));
+      return props.nodes.flatMap((p) => {
+        const b = briefs.get(p.cardId);
+        if (!b) return [];
+        return [{
+          ...old.get(p.cardId), id: p.cardId, type: 'card', position: { x: p.x, y: p.y },
+          data: { cardId: p.cardId, name: b.name, icon: iconOf(b.typeKey), years: b.years, pinned: p.pinned, onExpand, onRemove },
+        }];
+      });
+    });
+  }, [props.nodes, briefs, types, onExpand, onRemove]);
+
+  const edges = useMemo<Edge[]>(() => props.edges.map((e) => {
+    const k = LINE_KINDS[lineKind(e)]!;
+    return {
+      id: e.id, source: e.source, target: e.target, label: e.label, data: { kind: lineKind(e) },
+      style: { stroke: k.color, strokeWidth: k.width, ...(k.dash ? { strokeDasharray: k.dash } : {}) },
+      labelStyle: { fontSize: 11, fill: k.color },
+    };
+  }), [props.edges]);
+
+  return (
+    <div className="lineage-canvas graph-canvas">
+      <ReactFlowProvider>
+        <ReactFlow
+          nodes={flowNodes} edges={edges} nodeTypes={nodeTypes} fitView nodesConnectable={false}
+          onNodesChange={(changes) => {
+            setFlowNodes((n) => changes.applyTo(n));
+            const moves = changes.getByType('position').filter((c) => c.position);
+            if (moves.length) props.onMove(moves);
+          }}
+          onNodeDoubleClick={(_, node) => onExpand(node.id)}
+          minZoom={0.1} maxZoom={1.5} proOptions={{ hideAttribution: true }}
+        >
+          <Controls showInteractive={false} />
+        </ReactFlow>
+      </ReactFlowProvider>
+    </div>
+  );
+}
+
+/** Legend with how many lines of each kind are on the canvas. */
+export function GraphLegend(props: { edges: GraphEdge[] }) {
+  const counts = new Map<string, number>();
+  for (const e of props.edges) counts.set(lineKind(e), (counts.get(lineKind(e)) ?? 0) + 1);
+  if (!counts.size) return null;
+  return (
+    <div className="legend" aria-label="Lines on the canvas">
+      {Object.entries(LINE_KINDS).filter(([k]) => counts.has(k)).map(([k, s]) => (
+        <span key={k} className="legend-item" data-testid={`graph-legend-${k}`}>
+          <svg width="36" height="10" aria-hidden="true">
+            <line x1="0" y1="5" x2="36" y2="5" stroke={s.color} strokeWidth={s.width} strokeDasharray={s.dash} />
+          </svg>
+          {s.label} <span className="nav-count">{counts.get(k)}</span>
+        </span>
+      ))}
+    </div>
+  );
+}

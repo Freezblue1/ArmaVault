@@ -20,7 +20,7 @@ export { TagRepo, TAG_COLORS, type Tag } from './tag-repo';
 export { CollectionRepo, type Collection } from './collection-repo';
 export { SmartCollectionRepo, type SmartCollection } from './smart-repo';
 export { RelationRepo, type RelationType, type RelationView } from './relation-repo';
-export { GraphRepo, DEFAULT_GRAPH_SHOW, GRAPH_DROP_LIMIT, type GraphShow, type GraphNode, type GraphEdge, type GraphLayout, type NodePlacement } from './graph-repo';
+export { GraphRepo, DEFAULT_GRAPH_SHOW, GRAPH_DROP_LIMIT, type GraphShow, type GraphNode, type GraphEdge, type GraphLayout, type NodePlacement, type CardBrief } from './graph-repo';
 export { TimelineRepo, TIMELINE_LIMIT, NOT_SET_KEY, type TimelineBar, type TimelineBand, type TimelineGroup, type TimelineGroupBy, type TimelineData } from './timeline-repo';
 
 export interface Repositories {

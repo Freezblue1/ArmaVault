@@ -167,3 +167,18 @@ describe('graph neighbours', () => {
     expect((await repos.graph.neighbours([kwk.id], 1, show({ links: true }))).ids.sort()).toEqual([t1.id, t2.id].sort());
   });
 });
+
+describe('graph card details', () => {
+  it('describes live cards for the canvas and skips deleted ones', async () => {
+    const { repos } = await makeTestRepos();
+    const a = await repos.cards.create({ typeKey: 'tank', name: 'A', data: { service_entry: { v: { y: 1940 } }, retirement: { v: { y: 1940 } } } });
+    const b = await repos.cards.create({ typeKey: 'aircraft', name: 'B' });
+    const c = await repos.cards.create({ typeKey: 'tank', name: 'C' });
+    await repos.cards.softDelete(c.id);
+    expect(await repos.graph.describe([b.id, a.id, c.id])).toEqual([
+      { cardId: a.id, name: 'A', typeKey: 'tank', years: '1940' },
+      { cardId: b.id, name: 'B', typeKey: 'aircraft', years: '' },
+    ]);
+    expect(await repos.graph.describe([])).toEqual([]);
+  });
+});
