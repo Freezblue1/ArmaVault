@@ -62,12 +62,23 @@ export function ui(page: Page) {
     void typeName;
   };
 
+  /** Opens any card (vehicles, guns, conflicts) through the Ctrl+K quick search. */
   const open = async (name: string) => {
-    await page.getByRole('navigation', { name: 'Cards' }).getByRole('link', { name, exact: true }).click();
+    await page.keyboard.press('Control+k');
+    const input = page.getByTestId('quick-search-input');
+    await input.fill(name);
+    await page.locator('.quick-result', { has: page.locator('.quick-name', { hasText: new RegExp(`^${escape(name)}$`) }) }).first().click();
     await expect(page.getByTestId('card-name')).toHaveText(name);
   };
 
-  return { field, cell, type, choose, link, list, addRow, newCard, open };
+  /** Adds a filter from the filter bar and returns its editor. */
+  const addFilter = async (id: string) => {
+    await page.getByTestId('add-filter').click();
+    await page.getByTestId(`add-filter-${id}`).click();
+    return page.getByTestId('filter-editor');
+  };
+
+  return { field, cell, type, choose, link, list, addRow, newCard, open, addFilter };
 }
 
 function escape(s: string): string {
