@@ -1,5 +1,6 @@
 mod db;
 mod fs;
+mod media;
 
 use std::sync::Mutex;
 use std::time::Duration;
@@ -11,6 +12,8 @@ const CLOSE_GRACE: Duration = Duration::from_secs(3);
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .register_asynchronous_uri_scheme_protocol("media", media::serve)
         .manage(db::DbState(Mutex::new(None)))
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
@@ -36,6 +39,12 @@ pub fn run() {
             fs::fs_list_dir,
             fs::fs_remove,
             fs::fs_mkdirp,
+            media::media_import_path,
+            media::media_import_bytes,
+            media::media_list,
+            media::media_remove,
+            media::fs_write_bytes,
+            media::export_path_override,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Armory Codex");

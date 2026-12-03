@@ -20,6 +20,9 @@ tauri = { version = "2.13", features = [] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 rusqlite = { version = "0.43", features = ["bundled", "backup"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif"] }
+sha2 = "0.10"
+tauri-plugin-dialog = "2"
 
 [dev-dependencies]
 tempfile = "3"

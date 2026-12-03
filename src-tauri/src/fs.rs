@@ -27,12 +27,17 @@ pub fn mkdirp(path: &str) -> Result<(), String> {
     std::fs::create_dir_all(path).map_err(|e| e.to_string())
 }
 
-#[tauri::command(async)]
-pub fn library_dir(app: tauri::AppHandle) -> Result<String, String> {
-    let dir = match std::env::var("ARMORY_LIBRARY_DIR") {
+/// The library folder: `ARMORY_LIBRARY_DIR` when set (tests), else `<app data>/library`.
+pub fn resolve_library_dir<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Result<PathBuf, String> {
+    Ok(match std::env::var("ARMORY_LIBRARY_DIR") {
         Ok(v) if !v.trim().is_empty() => PathBuf::from(v),
         _ => app.path().app_data_dir().map_err(|e| e.to_string())?.join("library"),
-    };
+    })
+}
+
+#[tauri::command(async)]
+pub fn library_dir(app: tauri::AppHandle) -> Result<String, String> {
+    let dir = resolve_library_dir(&app)?;
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     Ok(dir.to_string_lossy().into_owned())
 }
