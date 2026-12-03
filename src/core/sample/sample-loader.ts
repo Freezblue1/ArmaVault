@@ -109,6 +109,12 @@ export async function deleteSamples(db: SqlDriver, types: CardTypeRepo): Promise
 
     // Relations touching a sample card cannot outlive it (they would point at nothing).
     await tx.execute(`DELETE FROM relation WHERE is_sample = 1 OR from_card_id IN ${inIds} OR to_card_id IN ${inIds}`, [...ids, ...ids]);
+    // Layout nodes on sample cards go too; the owner's layouts themselves stay.
+    await tx.execute(
+      `DELETE FROM graph_layout_node WHERE is_sample = 1 OR card_id IN ${inIds}
+          OR layout_id IN (SELECT id FROM graph_layout WHERE is_sample = 1)`, ids,
+    );
+    await tx.execute('DELETE FROM graph_layout WHERE is_sample = 1');
     for (const table of ['card_index', 'card_fts', 'card_ref', 'card_tag', 'collection_card']) {
       await tx.execute(`DELETE FROM ${table} WHERE card_id IN ${inIds}`, ids);
     }

@@ -9,6 +9,7 @@ import { CollectionRepo } from './collection-repo';
 import { SmartCollectionRepo } from './smart-repo';
 import { MaintenanceRepo } from './maintenance-repo';
 import { RelationRepo } from './relation-repo';
+import { GraphRepo } from './graph-repo';
 
 export { CardRepo, fieldPathLabel, type ListCardsOptions, type RefLink } from './card-repo';
 export { CardTypeRepo } from './card-type-repo';
@@ -18,6 +19,7 @@ export { TagRepo, TAG_COLORS, type Tag } from './tag-repo';
 export { CollectionRepo, type Collection } from './collection-repo';
 export { SmartCollectionRepo, type SmartCollection } from './smart-repo';
 export { RelationRepo, type RelationType, type RelationView } from './relation-repo';
+export { GraphRepo, DEFAULT_GRAPH_SHOW, GRAPH_DROP_LIMIT, type GraphShow, type GraphNode, type GraphEdge, type GraphLayout, type NodePlacement } from './graph-repo';
 
 export interface Repositories {
   cardTypes: CardTypeRepo;
@@ -29,6 +31,7 @@ export interface Repositories {
   smart: SmartCollectionRepo;
   maintenance: MaintenanceRepo;
   relations: RelationRepo;
+  graph: GraphRepo;
 }
 
 export function createRepositories(db: SqlDriver, opts: { ids?: IdGen; clock?: Clock } = {}): Repositories {
@@ -45,6 +48,7 @@ export function createRepositories(db: SqlDriver, opts: { ids?: IdGen; clock?: C
     smart: new SmartCollectionRepo(db, ids, clock),
     maintenance: new MaintenanceRepo(db, cardTypes, () => repos),
     relations: new RelationRepo(db, ids, clock),
+    graph: new GraphRepo(db, ids, clock),
   };
   return repos;
 }

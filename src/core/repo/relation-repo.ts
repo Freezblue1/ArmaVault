@@ -37,8 +37,15 @@ export type LineageGraph = {
 };
 
 /** Links that count as "the same gun" or "the same engine". */
-const PART_PATHS = ['main_guns.gun', 'secondary_weapons.gun', 'guns.gun', 'defensive_guns.gun', 'engines.engine'];
-const MAX_NODES = 300;
+export const PART_PATHS = ['main_guns.gun', 'secondary_weapons.gun', 'guns.gun', 'defensive_guns.gun', 'engines.engine'];
+export const MAX_NODES = 300;
+
+/** "1943–1945", "1943–" (still in service) or "" from indexed date keys (YYYYMMDD). */
+export function serviceYears(entry: number | null, retired: number | null): string {
+  const a = entry === null ? null : Math.floor(entry / 10000);
+  const b = retired === null ? null : Math.floor(retired / 10000);
+  return a === null ? '' : b === null ? `${a}–` : a === b ? String(a) : `${a}–${b}`;
+}
 
 type TypeRow = {
   id: string; key: string; label: string; inverse_label: string | null; symmetric: number; category: string;
@@ -236,16 +243,10 @@ export class RelationRepo {
          FROM card c JOIN card_type t ON t.id = c.card_type_id WHERE c.id IN (${marks})`,
       ids,
     );
-    const year = (v: number | null) => (v === null ? null : Math.floor(v / 10000));
-    const nodes = info.map((r) => {
-      const a = year(r.entry);
-      const b = year(r.retired);
-      return {
-        id: r.id, name: r.name, typeKey: r.type_key, dateKey: r.entry ?? r.proto ?? r.design,
-        years: a === null ? '' : b === null ? `${a}–` : a === b ? String(a) : `${a}–${b}`,
-        inScope: included.get(r.id) ?? false,
-      };
-    });
+    const nodes = info.map((r) => ({
+      id: r.id, name: r.name, typeKey: r.type_key, dateKey: r.entry ?? r.proto ?? r.design,
+      years: serviceYears(r.entry, r.retired), inScope: included.get(r.id) ?? false,
+    }));
     const edges = all.filter((e) => included.has(e.parent) && included.has(e.child));
     return truncated ? { nodes, edges, truncated } : { nodes, edges };
   }
