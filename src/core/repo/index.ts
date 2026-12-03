@@ -10,6 +10,7 @@ import { SmartCollectionRepo } from './smart-repo';
 import { MaintenanceRepo } from './maintenance-repo';
 import { RelationRepo } from './relation-repo';
 import { GraphRepo } from './graph-repo';
+import { TimelineRepo } from './timeline-repo';
 
 export { CardRepo, fieldPathLabel, type ListCardsOptions, type RefLink } from './card-repo';
 export { CardTypeRepo } from './card-type-repo';
@@ -20,6 +21,7 @@ export { CollectionRepo, type Collection } from './collection-repo';
 export { SmartCollectionRepo, type SmartCollection } from './smart-repo';
 export { RelationRepo, type RelationType, type RelationView } from './relation-repo';
 export { GraphRepo, DEFAULT_GRAPH_SHOW, GRAPH_DROP_LIMIT, type GraphShow, type GraphNode, type GraphEdge, type GraphLayout, type NodePlacement } from './graph-repo';
+export { TimelineRepo, TIMELINE_LIMIT, NOT_SET_KEY, type TimelineBar, type TimelineBand, type TimelineGroup, type TimelineGroupBy, type TimelineData } from './timeline-repo';
 
 export interface Repositories {
   cardTypes: CardTypeRepo;
@@ -32,23 +34,26 @@ export interface Repositories {
   maintenance: MaintenanceRepo;
   relations: RelationRepo;
   graph: GraphRepo;
+  timeline: TimelineRepo;
 }
 
 export function createRepositories(db: SqlDriver, opts: { ids?: IdGen; clock?: Clock } = {}): Repositories {
   const ids = opts.ids ?? defaultIdGen;
   const clock = opts.clock ?? defaultClock;
   const cardTypes = new CardTypeRepo(db);
+  const library = new LibraryRepo(db, cardTypes);
   const repos: Repositories = {
     cardTypes,
     choices: new ChoiceRepo(db, ids, clock),
     cards: new CardRepo(db, cardTypes, ids, clock),
-    library: new LibraryRepo(db, cardTypes),
+    library,
     tags: new TagRepo(db, ids, clock),
     collections: new CollectionRepo(db, ids, clock),
     smart: new SmartCollectionRepo(db, ids, clock),
     maintenance: new MaintenanceRepo(db, cardTypes, () => repos),
     relations: new RelationRepo(db, ids, clock),
     graph: new GraphRepo(db, ids, clock),
+    timeline: new TimelineRepo(db, library, clock),
   };
   return repos;
 }
