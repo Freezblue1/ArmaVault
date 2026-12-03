@@ -2,6 +2,7 @@ import type { SqlDriver } from '../db/driver';
 import type { Clock, IdGen } from '../ids';
 import { foldText } from '../text';
 import { BUILTIN_CHOICE_LISTS, BUILTIN_GROUPS, BUILTIN_TYPES } from './index';
+import { BUILTIN_RELATION_TYPES } from './relation-types';
 
 async function idByKey(db: SqlDriver, table: string, key: string): Promise<string | undefined> {
   const [row] = await db.query<{ id: string }>(`SELECT id FROM ${table} WHERE key = ?`, [key]);
@@ -59,6 +60,15 @@ export async function installBuiltins(db: SqlDriver, ids: IdGen, clock: Clock): 
           [ids(), groupId, field.key, field.label, field.kind, JSON.stringify(field.config), field.help ?? null, fi, now, now],
         );
       }
+    }
+
+    for (const [ri, rt] of BUILTIN_RELATION_TYPES.entries()) {
+      await tx.execute(
+        `INSERT INTO relation_type (id, key, label, inverse_label, symmetric, category, lineage, is_builtin, sort_order, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)
+         ON CONFLICT (key) DO NOTHING`,
+        [ids(), rt.key, rt.label, rt.inverseLabel, rt.inverseLabel === null ? 1 : 0, rt.category, rt.lineage, ri, now, now],
+      );
     }
 
     for (const [ti, type] of BUILTIN_TYPES.entries()) {

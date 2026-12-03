@@ -8,6 +8,7 @@ import { TagRepo } from './tag-repo';
 import { CollectionRepo } from './collection-repo';
 import { SmartCollectionRepo } from './smart-repo';
 import { MaintenanceRepo } from './maintenance-repo';
+import { RelationRepo } from './relation-repo';
 
 export { CardRepo, fieldPathLabel, type ListCardsOptions, type RefLink } from './card-repo';
 export { CardTypeRepo } from './card-type-repo';
@@ -16,6 +17,7 @@ export { LibraryRepo, type IndexedPath, type QuickResult } from './library-repo'
 export { TagRepo, TAG_COLORS, type Tag } from './tag-repo';
 export { CollectionRepo, type Collection } from './collection-repo';
 export { SmartCollectionRepo, type SmartCollection } from './smart-repo';
+export { RelationRepo, type RelationType, type RelationView } from './relation-repo';
 
 export interface Repositories {
   cardTypes: CardTypeRepo;
@@ -26,6 +28,7 @@ export interface Repositories {
   collections: CollectionRepo;
   smart: SmartCollectionRepo;
   maintenance: MaintenanceRepo;
+  relations: RelationRepo;
 }
 
 export function createRepositories(db: SqlDriver, opts: { ids?: IdGen; clock?: Clock } = {}): Repositories {
@@ -41,6 +44,7 @@ export function createRepositories(db: SqlDriver, opts: { ids?: IdGen; clock?: C
     collections: new CollectionRepo(db, ids, clock),
     smart: new SmartCollectionRepo(db, ids, clock),
     maintenance: new MaintenanceRepo(db, cardTypes, () => repos),
+    relations: new RelationRepo(db, ids, clock),
   };
   return repos;
 }
