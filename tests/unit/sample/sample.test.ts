@@ -45,6 +45,29 @@ describe('sample data', () => {
     expect((await repos.library.search(q)).items.map((i) => i.name)).toEqual(['Panzer IV Ausf. H', 'Panther Ausf. A']);
   });
 
+  it('loads well-known relations between samples', async () => {
+    await loadSamples(repos, db);
+    const pz = (await repos.cards.list({ nameQuery: 'Panzer IV Ausf. H' }))[0]!;
+    const views = await repos.relations.forCard(pz.id);
+    expect(views.map((v) => `${v.label}: ${v.otherName}`).sort()).toEqual(['Faced in combat: T-34 (1941)', 'Predecessor of: Panther Ausf. A']);
+    const fam = (await repos.choices.items('families')).find((i) => i.label === 'T-34')!;
+    const g = await repos.relations.lineage({ familyKey: fam.key });
+    expect(g.nodes.map((n) => n.name).sort()).toEqual(['T-34 (1941)', 'T-34-85']);
+    expect(g.edges).toHaveLength(1);
+  });
+
+  it('removes sample relations and keeps the owner’s own', async () => {
+    const a = await repos.cards.create({ typeKey: 'tank', name: 'Mine A' });
+    const b = await repos.cards.create({ typeKey: 'tank', name: 'Mine B' });
+    await repos.relations.add({ typeKey: 'successor_of', fromId: b.id, toId: a.id });
+    await loadSamples(repos, db);
+    const sampleGun = (await repos.cards.list({ nameQuery: 'Tiger II' }))[0]!;
+    await repos.relations.add({ typeKey: 'faced_in_combat', fromId: a.id, toId: sampleGun.id });
+    await deleteSamples(db, repos.cardTypes);
+    expect(await db.query('SELECT id FROM relation')).toHaveLength(1);
+    expect((await repos.relations.forCard(a.id)).map((v) => v.otherName)).toEqual(['Mine B']);
+  });
+
   it('removes all samples without touching the owner’s cards', async () => {
     const mine = await repos.cards.create({ typeKey: 'tank', name: 'My Tiger', data: { nickname: { v: 'Tiger' } } });
     await loadSamples(repos, db);

@@ -6,7 +6,7 @@ import type { Repositories } from '../repo';
 import type { CardTypeRepo } from '../repo/card-type-repo';
 import { writeCardIndex } from '../search/index-store';
 import { foldText } from '../text';
-import { SAMPLE_CARDS, type SampleRow, type SampleValue } from './sample-data';
+import { SAMPLE_CARDS, SAMPLE_RELATIONS, type SampleRow, type SampleValue } from './sample-data';
 
 const marks = (n: number) => Array.from({ length: n }, () => '?').join(', ');
 const asText = (v: SampleValue): string => (typeof v === 'string' ? v : typeof v === 'number' ? String(v) : JSON.stringify(v));
@@ -84,6 +84,12 @@ export async function loadSamples(repos: Repositories, db: SqlDriver): Promise<{
     const card = await repos.cards.create({ typeKey: sc.typeKey, name: sc.name, data, isSample: true });
     idOf.set(sc.key, card.id);
   }
+  for (const r of SAMPLE_RELATIONS) {
+    const fromId = idOf.get(r.from);
+    const toId = idOf.get(r.to);
+    if (!fromId || !toId) throw new Error(`Sample relation refers to unknown card ${!fromId ? r.from : r.to}`);
+    await repos.relations.add({ typeKey: r.type, fromId, toId, isSample: true });
+  }
   return { created: SAMPLE_CARDS.length, vehicles: SAMPLE_CARDS.filter((s) => s.typeKey === 'tank' || s.typeKey === 'aircraft').length };
 }
 
@@ -101,6 +107,8 @@ export async function deleteSamples(db: SqlDriver, types: CardTypeRepo): Promise
       `SELECT DISTINCT card_id FROM card_ref WHERE target_card_id IN ${inIds} AND card_id NOT IN ${inIds}`, [...ids, ...ids],
     )).map((r) => r.card_id);
 
+    // Relations touching a sample card cannot outlive it (they would point at nothing).
+    await tx.execute(`DELETE FROM relation WHERE is_sample = 1 OR from_card_id IN ${inIds} OR to_card_id IN ${inIds}`, [...ids, ...ids]);
     for (const table of ['card_index', 'card_fts', 'card_ref', 'card_tag', 'collection_card']) {
       await tx.execute(`DELETE FROM ${table} WHERE card_id IN ${inIds}`, ids);
     }

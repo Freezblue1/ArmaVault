@@ -207,3 +207,16 @@ export const SAMPLE_CARDS: SampleCard[] = [
     crew: 1, length: 11.4, span: 11.3, area: 26.8, empty: 5046, loaded: 6894, mtow: 8234,
     engagements: [fought('korea', '1952-06-01', 'Victory')] }),
 ];
+
+/** Well-known relations between samples (Phase 3 design §8): "from ‹type› to", by sample key. */
+export const SAMPLE_RELATIONS: { from: string; type: string; to: string }[] = [
+  { from: 't3485', type: 'variant_of', to: 't34' },
+  { from: 'is2', type: 'successor_of', to: 'kv1' },
+  { from: 'centurion', type: 'successor_of', to: 'cromwell' },
+  { from: 'm26', type: 'successor_of', to: 'm4a3e8' },
+  { from: 'panther', type: 'successor_of', to: 'pz4h' },
+  { from: 'spit9', type: 'designed_to_counter', to: 'fw190a8' },
+  { from: 'mig15', type: 'faced_in_combat', to: 'f86f' },
+  { from: 'p51d', type: 'faced_in_combat', to: 'fw190a8' },
+  { from: 't34', type: 'faced_in_combat', to: 'pz4h' },
+];
