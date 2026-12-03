@@ -60,7 +60,7 @@ describe('linked labels', () => {
   it('shows a dash, marked broken, when the value is gone', async () => {
     const { type, data } = await tiger();
     const gone = { text: '—', broken: true };
-    expect(resolveLabel(type, { ...data, armor: { v: [data.armor!.v[1]] } } as CardData, { kind: 'linked', path: 'armor.thickness', rowKey: 'armor:r1' }, ctx)).toEqual(gone);
+    expect(resolveLabel(type, { ...data, armor: { v: [(data.armor!.v as unknown[])[1]] } }, { kind: 'linked', path: 'armor.thickness', rowKey: 'armor:r1' }, ctx)).toEqual(gone);
     expect(resolveLabel(type, { ...data, combat_weight: { v: null, cites: [{ sourceId: 's' }] } }, { kind: 'linked', path: 'combat_weight' }, ctx)).toEqual(gone);
     expect(resolveLabel(type, data, { kind: 'linked', path: 'no_such_field' }, ctx)).toEqual(gone);
     expect(resolveLabel(type, data, { kind: 'linked', path: 'armor.effective', rowKey: 'armor:r2' }, ctx)).toEqual(gone); // no angle
