@@ -26,7 +26,8 @@ describe('relation types in settings', () => {
     await user.click(screen.getByTestId('nav-library'));
     await user.click(await screen.findByTestId(`grid-card-${tank.id}`));
     await user.click(await screen.findByTestId('add-relation'));
-    expect(screen.getByRole('option', { name: 'Panzer 38(t) is licence-built as…' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'Licence-built as' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'Licence-built from' })).toBeInTheDocument();
   });
 
   it('asks before deleting a custom type that is in use', async () => {

@@ -26,7 +26,7 @@ describe('related panel', () => {
   it('adds a relation and shows the reverse on the other card', async () => {
     const { repos, pz4, panther } = await twoTanks();
     const { user } = await renderApp(`/card/${panther.id}`, repos);
-    await addRelation(user, 'successor_of', 'Panzer IV', 'Planned replacement');
+    await addRelation(user, 'successor_of:out', 'Panzer IV', 'Planned replacement');
     const group = await screen.findByRole('group', { name: 'Successor of' });
     expect(within(group).getByRole('link', { name: 'Panzer IV' })).toHaveAttribute('href', `/card/${pz4.id}`);
     await user.click(within(group).getByRole('link', { name: 'Panzer IV' }));
@@ -40,10 +40,31 @@ describe('related panel', () => {
     const { user } = await renderApp(`/card/${panther.id}`, repos);
     const panel = await screen.findByTestId('related-panel');
     await user.click(within(panel).getByTestId('add-relation'));
-    expect(within(panel).getByRole('option', { name: 'Panther is successor of…' })).toBeInTheDocument();
+    expect(within(panel).getByRole('option', { name: 'Successor of' })).toBeInTheDocument();
+    expect(within(panel).getByRole('option', { name: 'Predecessor of' })).toBeInTheDocument();
     await user.click(within(panel).getByRole('button', { name: 'Cancel' }));
-    await addRelation(user, 'successor_of', 'Panzer IV');
+    await addRelation(user, 'successor_of:out', 'Panzer IV');
     expect(await within(panel).findByRole('alert')).toHaveTextContent('These cards are already linked this way');
+  });
+
+  it('enters the reverse wording from this card and stores it the right way round', async () => {
+    const { repos } = await makeTestRepos();
+    const t34 = await repos.cards.create({ typeKey: 'tank', name: 'T-34' });
+    const t3485 = await repos.cards.create({ typeKey: 'tank', name: 'T-34-85' });
+    const { user } = await renderApp(`/card/${t34.id}`, repos);
+    await addRelation(user, 'variant_of:in', 'T-34-85');
+    const group = await screen.findByRole('group', { name: 'Has variant' });
+    expect(within(group).getByRole('link', { name: 'T-34-85' })).toBeInTheDocument();
+    expect((await repos.relations.forCard(t3485.id))[0]).toMatchObject({ label: 'Variant of', direction: 'out', otherName: 'T-34' });
+  });
+
+  it('treats the reverse wording of an existing link as a duplicate', async () => {
+    const { repos, pz4, panther } = await twoTanks();
+    await repos.relations.add({ typeKey: 'successor_of', fromId: panther.id, toId: pz4.id });
+    const { user } = await renderApp(`/card/${pz4.id}`, repos);
+    await addRelation(user, 'successor_of:in', 'Panther');
+    expect(await within(screen.getByTestId('related-panel')).findByRole('alert')).toHaveTextContent('These cards are already linked this way');
+    expect(await repos.relations.forCard(pz4.id)).toHaveLength(1);
   });
 
   it('removes a relation with undo', async () => {

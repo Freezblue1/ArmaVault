@@ -17,7 +17,7 @@ test('linking two cards shows the reverse on the other card after a restart', as
   await u.newCard('Tank', 'tank', 'Bravo Tank');
   const panel = page.getByTestId('related-panel');
   await panel.getByTestId('add-relation').click();
-  await panel.getByTestId('relation-type').selectOption('successor_of');
+  await panel.getByTestId('relation-type').selectOption('successor_of:out');
   await panel.getByTestId('card-search').fill('Alpha');
   await panel.getByRole('checkbox', { name: 'Alpha Tank' }).check();
   await panel.getByTestId('relation-save').click();

@@ -30,10 +30,21 @@ function AddRelation(props: { cardId: string; cardName: string; onDone: () => vo
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
 
+  // Each one-way type is offered in both wordings; choosing the reverse ("Predecessor of",
+  // "Has variant") stores the link from the other card, so it is never saved backwards.
+  const options = types.flatMap((t) => [
+    { value: `${t.key}:out`, label: t.label },
+    ...(t.symmetric || !t.inverseLabel ? [] : [{ value: `${t.key}:in`, label: t.inverseLabel }]),
+  ]);
+
   const save = async () => {
     try {
       setError(null);
-      await repos.relations.add({ typeKey, fromId: props.cardId, toId: target[0]!, note });
+      const [key, side] = typeKey.split(':');
+      const other = target[0]!;
+      await repos.relations.add(side === 'in'
+        ? { typeKey: key!, fromId: other, toId: props.cardId, note }
+        : { typeKey: key!, fromId: props.cardId, toId: other, note });
       await client.invalidateQueries({ queryKey: ['cards'] });
       props.onDone();
     } catch (err) {
@@ -43,11 +54,10 @@ function AddRelation(props: { cardId: string; cardName: string; onDone: () => vo
 
   return (
     <div className="add-relation" role="group" aria-label="Add relation">
-      <select className="input" data-testid="relation-type" aria-label="Relation" value={typeKey} onChange={(e) => setTypeKey(e.target.value)}>
+      <label className="field-label" htmlFor={`relation-type-${props.cardId}`}>{props.cardName} is…</label>
+      <select id={`relation-type-${props.cardId}`} className="input" data-testid="relation-type" value={typeKey} onChange={(e) => setTypeKey(e.target.value)}>
         <option value="">Choose how they relate…</option>
-        {types.map((t) => (
-          <option key={t.key} value={t.key}>{`${props.cardName} is ${t.label.toLowerCase()}…`}</option>
-        ))}
+        {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
       </select>
       <CardPicker typeKeys={cardTypes.map((t) => t.key)} selected={target} onChange={(ids) => setTarget(ids.filter((id) => id !== props.cardId).slice(-1))} />
       <input className="input" data-testid="relation-note" aria-label="Note (optional)" placeholder="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} />

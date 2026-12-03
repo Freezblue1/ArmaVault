@@ -69,7 +69,7 @@ export function SettingsView() {
         <div className="overlay">
           <div className="dialog" role="alertdialog" aria-label="Delete sample data">
             <h2 className="dialog-title">Delete sample data?</h2>
-            <p>This permanently deletes the {count} sample cards (vehicles, guns, engines and battles). It cannot be undone. Your own cards are not touched.</p>
+            <p>This permanently deletes the {count} sample cards (vehicles, guns, engines and battles). It cannot be undone. Your own cards are not touched. Relations you added to sample cards are removed too.</p>
             <div className="dialog-actions">
               <button type="button" className="btn" onClick={() => setConfirming(false)}>Cancel</button>
               <button type="button" className="btn btn-primary" data-testid="confirm-delete-samples"

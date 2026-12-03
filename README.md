@@ -3,7 +3,7 @@
 A personal desktop knowledge base for tanks and military aircraft. Each vehicle is a card with
 structured data and free notes; cards link to the guns, engines and conflicts they share.
 
-Status: Phase 2 (library, search and filters) of six. To try it with data, open **Settings → Load sample
+Status: Phase 3 (relations and lineage tree) of six. To try it with data, open **Settings → Load sample
 data**; **Delete sample data** removes them again. If search results ever look out of date, **Settings →
 Rebuild search index**. See [CHANGELOG.md](CHANGELOG.md) and the
 [design](docs/superpowers/specs/2026-12-02-armory-codex-design.md).

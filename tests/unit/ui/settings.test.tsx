@@ -30,6 +30,7 @@ describe('settings', () => {
     const dialog = await screen.findByRole('alertdialog');
     expect(dialog).toHaveTextContent(/cards/i);
     expect(dialog).toHaveTextContent(/cannot be undone/i);
+    expect(dialog).toHaveTextContent('Relations you added to sample cards are removed too.');
     await user.click(within(dialog).getByTestId('confirm-delete-samples'));
     expect(await screen.findByText(/deleted \d+ sample cards/i)).toBeInTheDocument();
     expect((await repos.cards.list()).map((c) => c.name)).toEqual(['My Tiger']);

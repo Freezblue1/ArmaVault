@@ -3,6 +3,21 @@
 All notable changes to Armory Codex are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.3.0] - 2026-12-03 — Phase 3: Relations and lineage tree
+
+### Added
+- Link cards to each other with typed relations: successor/predecessor, variant, derived from, prototype,
+  faced in combat, designed to counter, shares chassis with, escorted, combined arms with. Enter a link once
+  and it shows on both cards, worded from each side ("Successor of" on one, "Predecessor of" on the other).
+- A Related panel on every card: relations grouped by kind with notes, add and remove (with undo), vehicles
+  that share the same main gun or engine (worked out automatically), and the existing links.
+- A Lineage page (also "Show lineage" from a card): pick a family or a card and see predecessors, variants
+  and successors as a tree, one generation per row, ordered by date within each row, with a legend for the
+  kinds of link. Cards just outside a family appear faded. A loop entered by mistake is shown, not hidden.
+- Your own relation types in Settings (with reverse wording or "same both ways"); deleting one says how
+  many links it removes.
+- Sample data now includes well-known relations (T-34 → T-34-85, KV-1 → IS-2, Spitfire IX vs Fw 190…).
+
 ## [0.2.0] - 2026-12-03 — Phase 2: Library, search and filters
 
 ### Added
