@@ -79,11 +79,22 @@ function normalizeRows(def: ColumnDef, value: FieldValue, ids: IdGen): FieldValu
 }
 
 /**
- * Cleans a value for storage: trims text, drops empties (returns undefined), assigns row ids,
+ * Cleans a value for storage: trims text, drops empties (returns undefined, or `{ v: null, cites }`
+ * when the value is cited), assigns row ids,
  * and throws FieldValueError for values of the wrong shape. Computed fields are never stored.
  */
 export function normalizeValue(def: ColumnDef, value: FieldValue | undefined, ids: IdGen): FieldValue | undefined {
-  if (value === undefined || value.v === undefined || value.v === null) return undefined;
+  if (value === undefined || def.kind === 'computed') return undefined;
+  const cites = Array.isArray(value.cites) ? value.cites.filter((c) => isObject(c) && typeof c.sourceId === 'string' && c.sourceId) : [];
+  const core = value.v === undefined || value.v === null ? undefined : normalizeCore(def, value, ids);
+  // An empty value keeps its citations (they record where the absence was checked).
+  if (core === undefined) return cites.length ? { v: null, cites } : undefined;
+  const out: FieldValue = { ...core };
+  delete out.cites;
+  return cites.length ? { ...out, cites } : out;
+}
+
+function normalizeCore(def: ColumnDef, value: FieldValue, ids: IdGen): FieldValue | undefined {
   const cfg = def.config;
   switch (def.kind) {
     case 'computed':

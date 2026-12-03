@@ -1,8 +1,9 @@
 import type { SqlDriver, SqlValue } from '../db/driver';
 import {
   isRowsConfig, type Card, type CardCategory, type CardData, type CardSummary, type CardType, type ColumnDef,
-  type FieldValue,
+  type Citation, type FieldValue, type Row,
 } from '../domain/types';
+import { mergeKeepingCites, type CitePath } from '../citations/cites';
 import { FieldValueError, findField, normalizeValue } from '../fields/normalize';
 import { reindexReferrers, writeCardIndex } from '../search/index-store';
 import type { Clock, IdGen } from '../ids';
@@ -155,23 +156,88 @@ export class CardRepo {
     return (await this.get(id))!;
   }
 
-  /** Sets (or, with undefined, clears) one field. Validation happens before anything is written. */
+  /**
+   * Sets (or, with undefined, clears) one field. Validation happens before anything is written.
+   * Citations already on the value (and on table cells, matched by row id) are kept unless `value`
+   * carries its own `cites` (Phase 5 design §8).
+   */
   async setField(id: string, fieldKey: string, value: FieldValue | undefined): Promise<Card> {
     const card = await this.requireLive(id);
     const type = await this.types.get(card.typeKey);
     const def = findField(type, fieldKey);
     if (!def) throw new FieldValueError(fieldKey, 'unknown field');
     if (def.kind === 'computed') throw new FieldValueError(fieldKey, 'is computed and cannot be set');
-    const normalized = normalizeValue(def, value, this.ids);
+    if (value !== undefined) normalizeValue(def, value, this.ids); // shape errors before the transaction
     await this.db.transaction(async (tx) => {
       const [row] = await tx.query<{ data: string }>('SELECT data FROM card WHERE id = ?', [id]);
       const data = JSON.parse(row!.data) as CardData;
+      const normalized = normalizeValue(def, mergeKeepingCites(data[fieldKey], value), this.ids);
       if (normalized === undefined) delete data[fieldKey];
       else data[fieldKey] = normalized;
       await tx.execute('UPDATE card SET data = ?, updated_at = ? WHERE id = ?', [JSON.stringify(data), this.clock(), id]);
       await this.reindex(tx, id);
     });
     return (await this.get(id))!;
+  }
+
+  /** Replaces the citations on a field or a table cell; an empty list removes them. */
+  async setCitations(cardId: string, at: CitePath, cites: Citation[]): Promise<Card> {
+    const card = await this.requireLive(cardId);
+    const type = await this.types.get(card.typeKey);
+    const def = findField(type, at.field);
+    if (!def) throw new FieldValueError(at.field, 'unknown field');
+    if (def.kind === 'computed') throw new FieldValueError(at.field, 'is computed and cannot be cited');
+    const clean: Citation[] = cites.map((c) => {
+      if (!c || typeof c.sourceId !== 'string' || !c.sourceId) throw new FieldValueError(at.field, 'citation without a source');
+      return c;
+    });
+    await this.db.transaction(async (tx) => {
+      const [row] = await tx.query<{ data: string }>('SELECT data FROM card WHERE id = ?', [cardId]);
+      const data = JSON.parse(row!.data) as CardData;
+      const withCites = (fv: FieldValue | undefined): FieldValue | undefined => {
+        const next: FieldValue = { ...(fv ?? { v: null }), cites: clean };
+        if (!clean.length) delete next.cites;
+        return next.v === null || next.v === undefined ? (clean.length ? next : undefined) : next;
+      };
+      if (!at.rowPath) {
+        const next = withCites(data[at.field]);
+        if (next === undefined) delete data[at.field];
+        else data[at.field] = next;
+      } else {
+        const fail = (what: string): never => {
+          throw new FieldValueError(at.field, what);
+        };
+        let cols = isRowsConfig(def.config) ? def.config.columns : fail('is not a table');
+        let rows = data[at.field]?.v;
+        let target: Row | undefined;
+        at.rowPath.split('/').forEach((seg, i) => {
+          let rowId = seg;
+          if (i > 0) {
+            const [colKey, rid] = seg.split(':');
+            const col = target && cols.find((c) => c.key === colKey);
+            if (!col || !isRowsConfig(col.config) || !rid) fail(`row not found: ${at.rowPath}`);
+            cols = (col!.config as { columns: ColumnDef[] }).columns;
+            rows = (target![colKey!] as FieldValue | undefined)?.v;
+            rowId = rid!;
+          }
+          target = Array.isArray(rows) ? (rows as Row[]).find((r) => r._id === rowId) : undefined;
+          if (!target) fail(`row not found: ${at.rowPath}`);
+        });
+        const col = cols.find((c) => c.key === at.column);
+        if (!col) fail(`unknown column: ${at.column ?? ''}`);
+        if (col!.kind === 'computed') fail(`${col!.key} is computed and cannot be cited`);
+        const next = withCites(target![col!.key] as FieldValue | undefined);
+        if (next === undefined) delete target![col!.key];
+        else target![col!.key] = next;
+        // A row left with no cells goes, as it would on any save.
+        const field = normalizeValue(def, data[at.field], this.ids);
+        if (field === undefined) delete data[at.field];
+        else data[at.field] = field;
+      }
+      await tx.execute('UPDATE card SET data = ?, updated_at = ? WHERE id = ?', [JSON.stringify(data), this.clock(), cardId]);
+      await this.reindex(tx, cardId);
+    });
+    return (await this.get(cardId))!;
   }
 
   async softDelete(id: string): Promise<void> {

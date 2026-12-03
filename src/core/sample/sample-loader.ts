@@ -115,7 +115,16 @@ export async function deleteSamples(db: SqlDriver, types: CardTypeRepo): Promise
           OR layout_id IN (SELECT id FROM graph_layout WHERE is_sample = 1)`, ids,
     );
     await tx.execute('DELETE FROM graph_layout WHERE is_sample = 1');
-    for (const table of ['card_index', 'card_fts', 'card_ref', 'card_tag', 'collection_card']) {
+    // Images on sample cards (and their annotations); the owner's images lose a sample source.
+    await tx.execute(
+      `DELETE FROM annotation WHERE is_sample = 1
+          OR card_media_id IN (SELECT id FROM card_media WHERE is_sample = 1 OR card_id IN ${inIds})`, ids,
+    );
+    await tx.execute(`DELETE FROM card_media WHERE is_sample = 1 OR card_id IN ${inIds}`, ids);
+    await tx.execute('UPDATE card_media SET source_id = NULL WHERE source_id IN (SELECT id FROM source WHERE is_sample = 1)');
+    await tx.execute('DELETE FROM source WHERE is_sample = 1');
+    await tx.execute('DELETE FROM media WHERE is_sample = 1 AND id NOT IN (SELECT media_id FROM card_media)');
+    for (const table of ['card_index', 'card_fts', 'card_ref', 'citation_index', 'card_tag', 'collection_card']) {
       await tx.execute(`DELETE FROM ${table} WHERE card_id IN ${inIds}`, ids);
     }
     await tx.execute(`DELETE FROM card WHERE id IN ${inIds}`, ids);

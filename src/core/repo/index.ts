@@ -11,6 +11,7 @@ import { MaintenanceRepo } from './maintenance-repo';
 import { RelationRepo } from './relation-repo';
 import { GraphRepo } from './graph-repo';
 import { TimelineRepo } from './timeline-repo';
+import { SourceRepo } from './source-repo';
 
 export { CardRepo, fieldPathLabel, type ListCardsOptions, type RefLink } from './card-repo';
 export { CardTypeRepo } from './card-type-repo';
@@ -21,6 +22,8 @@ export { CollectionRepo, type Collection } from './collection-repo';
 export { SmartCollectionRepo, type SmartCollection } from './smart-repo';
 export { RelationRepo, type RelationType, type RelationView } from './relation-repo';
 export { GraphRepo, DEFAULT_GRAPH_SHOW, GRAPH_DROP_LIMIT, type GraphShow, type GraphNode, type GraphEdge, type GraphLayout, type NodePlacement, type CardBrief } from './graph-repo';
+export { SourceRepo, SOURCE_KINDS, type Source, type SourceInput, type SourceKind, type CitedBy } from './source-repo';
+export { mergeKeepingCites, collectCitations, type CitePath, type CitationEntry } from '../citations/cites';
 export { TimelineRepo, TIMELINE_LIMIT, NOT_SET_KEY, type TimelineBar, type TimelineBand, type TimelineGroup, type TimelineGroupBy, type TimelineData } from './timeline-repo';
 
 export interface Repositories {
@@ -35,6 +38,7 @@ export interface Repositories {
   relations: RelationRepo;
   graph: GraphRepo;
   timeline: TimelineRepo;
+  sources: SourceRepo;
 }
 
 export function createRepositories(db: SqlDriver, opts: { ids?: IdGen; clock?: Clock } = {}): Repositories {
@@ -54,6 +58,7 @@ export function createRepositories(db: SqlDriver, opts: { ids?: IdGen; clock?: C
     relations: new RelationRepo(db, ids, clock),
     graph: new GraphRepo(db, ids, clock),
     timeline: new TimelineRepo(db, library, clock),
+    sources: new SourceRepo(db, cardTypes, ids, clock),
   };
   return repos;
 }
