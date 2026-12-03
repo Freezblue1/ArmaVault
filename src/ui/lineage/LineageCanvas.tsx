@@ -23,7 +23,7 @@ function CardNode(props: NodeProps<Node<CardNodeData>>) {
     <div className={`lineage-node${d.inScope ? '' : ' faded'}`} data-testid={`lineage-node-${d.cardId}`} data-gen={d.gen}>
       <Handle type="target" position={Position.Top} isConnectable={false} />
       <span className="lineage-icon"><TypeIcon icon={d.icon} /></span>
-      <Link to={`/card/${d.cardId}`} className="lineage-name nodrag">{d.name}</Link>
+      <Link to={`/card/${d.cardId}`} className="lineage-name nodrag nopan">{d.name}</Link>
       {d.years && <span className="lineage-years">{d.years}</span>}
       <Handle type="source" position={Position.Bottom} isConnectable={false} />
     </div>
