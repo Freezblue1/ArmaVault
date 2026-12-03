@@ -14,14 +14,17 @@ import { GraphPage } from './graph/GraphPage';
 import { TimelinePage } from './timeline/TimelinePage';
 import { SourcePage, SourcesPage } from './citations/SourcesPage';
 import { QuickSearch } from './search/QuickSearch';
+import { ServicesProvider, type PlatformServices } from './services';
 
-export function AppProviders(props: { repos: Repositories; children: ReactNode }) {
+export function AppProviders(props: { repos: Repositories; services?: PlatformServices; children: ReactNode }) {
   const [client] = useState(
     () => new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity, refetchOnWindowFocus: false } } }),
   );
   return (
     <QueryClientProvider client={client}>
-      <RepoProvider repos={props.repos}>{props.children}</RepoProvider>
+      <RepoProvider repos={props.repos}>
+        <ServicesProvider {...(props.services ? { services: props.services } : {})}>{props.children}</ServicesProvider>
+      </RepoProvider>
     </QueryClientProvider>
   );
 }
@@ -65,9 +68,9 @@ export function AppRoutes() {
   );
 }
 
-export function App(props: { repos: Repositories }) {
+export function App(props: { repos: Repositories; services?: PlatformServices }) {
   return (
-    <AppProviders repos={props.repos}>
+    <AppProviders repos={props.repos} {...(props.services ? { services: props.services } : {})}>
       <HashRouter>
         <AppRoutes />
       </HashRouter>

@@ -10,6 +10,7 @@ import { TypeIcon } from '../icons';
 import { invalidateCards, qk, useCard, useCardType, useChoices, useSetField, useUnitSystem } from '../queries';
 import { useRepos } from '../repo-context';
 import { Section } from './Section';
+import { Gallery } from '../gallery/Gallery';
 import { citationNumbers } from '../../core/citations/cites';
 import { CiteNumbers } from '../citations/citations';
 
@@ -145,7 +146,8 @@ function CardBody(props: { card: Card; type: CardType }) {
     <div className="card-layout">
       <article className="card-view" aria-label={card.name}>
         <header className="card-header">
-          <div>
+          {card.cover && <img className="card-cover" data-testid="card-cover" src={card.cover.thumb} alt="" />}
+          <div className="card-header-main">
             <CardName key={card.id} card={card} />
             <div className="card-meta">
               <span className="card-meta-item"><TypeIcon icon={type.icon} />{type.name}</span>
@@ -166,7 +168,7 @@ function CardBody(props: { card: Card; type: CardType }) {
             <DeleteButton card={card} />
           </div>
         </header>
-        <div className="gallery-strip">Photos and drawings will appear here once image support arrives.</div>
+        <Gallery cardId={card.id} cardName={card.name} />
         {type.groups.map((g) => (
           <Section
             key={g.key}

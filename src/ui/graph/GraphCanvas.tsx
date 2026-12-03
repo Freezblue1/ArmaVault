@@ -51,7 +51,7 @@ export function settledMoves(
 }
 
 type CardNodeData = {
-  cardId: string; name: string; icon: string; years: string; pinned: boolean;
+  cardId: string; name: string; icon: string; years: string; pinned: boolean; cover: string | null;
   onExpand: (id: string) => void; onRemove: (id: string) => void;
 };
 
@@ -70,6 +70,7 @@ function CardNode(props: NodeProps<Node<CardNodeData>>) {
             aria-label={`Remove ${d.name} from the canvas`} title="Remove from canvas" onClick={() => d.onRemove(d.cardId)}>×</button>
         </span>
       </div>
+      {d.cover && <img className="graph-cover" src={d.cover} alt="" loading="lazy" />}
       <Link to={`/card/${d.cardId}`} className="lineage-name nodrag nopan">{d.name}</Link>
       {d.years && <span className="lineage-years">{d.years}</span>}
       <Handle type="source" position={Position.Right} isConnectable={false} />
@@ -94,11 +95,12 @@ export function mergeFlowNodes(
     if (!b) return [];
     const o = old.get(p.cardId);
     const icon = iconOf(b.typeKey);
-    if (o && o.position.x === p.x && o.position.y === p.y && o.data.pinned === p.pinned && o.data.name === b.name
+    const cover = b.cover?.thumb ?? null;
+    if (o && o.data.cover === cover && o.position.x === p.x && o.position.y === p.y && o.data.pinned === p.pinned && o.data.name === b.name
       && o.data.years === b.years && o.data.icon === icon && o.data.onExpand === onExpand && o.data.onRemove === onRemove) return [o];
     return [{
       ...o, id: p.cardId, type: 'card', position: { x: p.x, y: p.y },
-      data: { cardId: p.cardId, name: b.name, icon, years: b.years, pinned: p.pinned, onExpand, onRemove },
+      data: { cardId: p.cardId, name: b.name, icon, years: b.years, pinned: p.pinned, cover, onExpand, onRemove },
     }];
   });
 }

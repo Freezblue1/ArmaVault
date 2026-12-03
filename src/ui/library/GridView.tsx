@@ -56,6 +56,7 @@ export function GridView(props: { items: LibraryItem[]; viewKey: string }) {
                   <span className="tile-type"><TypeIcon icon={type?.icon ?? ''} />{role ?? type?.name}</span>
                   {item.isSample && <span className="badge">Sample</span>}
                 </span>
+                {item.cover && <img className="tile-cover" data-testid={`tile-cover-${item.id}`} src={item.cover.thumb} alt="" loading="lazy" />}
                 <span className="tile-name">{item.name}</span>
                 <span className="tile-meta">
                   {nation && <span>{nation}</span>}

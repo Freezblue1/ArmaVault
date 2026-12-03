@@ -8,6 +8,7 @@ import { pendingSaves } from './ui/pending-saves';
 import { bootstrap } from './core/bootstrap';
 import { createTauriPlatform } from './platform/tauri/platform';
 import { installCloseGuard } from './platform/tauri/close-guard';
+import { createTauriServices } from './platform/tauri/services';
 
 const root = createRoot(document.getElementById('root')!);
 
@@ -21,7 +22,7 @@ async function start() {
     const repos = await bootstrap(await createTauriPlatform());
     root.render(
       <StrictMode>
-        <App repos={repos} />
+        <App repos={repos} services={createTauriServices()} />
       </StrictMode>,
     );
   } catch (err) {
