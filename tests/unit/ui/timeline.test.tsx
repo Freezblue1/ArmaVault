@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { renderApp } from './render';
 import { makeTestRepos } from '../../helpers/test-db';
@@ -83,6 +83,18 @@ describe('timeline page', () => {
     expect(screen.getByText(/1 card has no service or prototype date/i)).toBeInTheDocument();
   });
 
+  it('zooms with Ctrl+wheel even after the filters matched nothing for a while', async () => {
+    const { repos, panther } = await withSamples();
+    const none = { conditions: [{ kind: 'text', query: 'Zzzz' }], sort: { path: '$name', dir: 'asc' } };
+    const { user } = await renderApp(`/timeline?q=${encodeURIComponent(JSON.stringify(none))}`, repos);
+    expect(await screen.findByText(/no dated cards match/i)).toBeInTheDocument();
+    await user.click(screen.getByTestId('nav-timeline'));
+    const bar = await screen.findByTestId(`timeline-bar-${panther}-de_1933`);
+    const before = widthOf(bar);
+    fireEvent.wheel(screen.getByTestId('timeline-scroll'), { ctrlKey: true, deltaY: -100, clientX: 100 });
+    await waitFor(() => expect(widthOf(screen.getByTestId(`timeline-bar-${panther}-de_1933`))).toBeGreaterThan(before));
+  });
+
   it('links to the war list', async () => {
     const { repos } = await withSamples();
     const { user } = await renderApp('/timeline', repos);
@@ -111,5 +123,28 @@ describe('timeline view', () => {
     expect(drawn.length).toBeGreaterThan(5);
     expect(drawn.length).toBeLessThan(200);
     expect(within(screen.getByTestId('timeline-group-g')).getByText('Group')).toBeInTheDocument();
+  });
+});
+
+describe('timeline bars stay visible', () => {
+  const bar = (id: string, start: number, openEnd: boolean) => ({
+    cardId: id, name: `Card ${id}`, typeKey: 'tank', groupKey: 'g', start: { y: start }, end: openEnd ? null : { y: start + 30 },
+    openEnd, prototypeOnly: false, startApprox: false, endApprox: false,
+  });
+  const data = (bars: ReturnType<typeof bar>[]): TimelineData => ({
+    groups: [{ key: 'g', label: 'G', bars }], bands: [], span: { from: 1916, to: 2031 }, noDates: 0, capped: 0,
+  });
+
+  it('keeps a recent in-service bar wide enough and names it beside the bar when it is short', () => {
+    render(<MemoryRouter><TimelineView data={data([bar('new', 2019, true), bar('old', 1950, true)])} pxPerYear={6} thisYear={2026} /></MemoryRouter>);
+    const recent = screen.getByTestId('timeline-bar-new-g');
+    expect(parseFloat(recent.style.width)).toBeGreaterThanOrEqual(60);
+    expect(recent).not.toHaveClass('label-inside');
+    expect(screen.getByTestId('timeline-bar-old-g')).toHaveClass('label-inside');
+  });
+
+  it('draws an open bar whose service entry is in the future one year wide', () => {
+    render(<MemoryRouter><TimelineView data={data([bar('planned', 2029, true)])} pxPerYear={20.3} thisYear={2026} /></MemoryRouter>);
+    expect(parseFloat(screen.getByTestId('timeline-bar-planned-g').style.width)).toBeGreaterThanOrEqual(20);
   });
 });

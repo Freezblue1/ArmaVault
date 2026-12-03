@@ -11,6 +11,10 @@ export const AXIS_H = 28;
 const MARGIN = 400;
 /** Room after the latest bar for its name. */
 const TAIL = 220;
+/** Narrowest open-ended bar, so its fade never swallows it. */
+const OPEN_MIN = 60;
+/** Open bars at least this wide carry their name inside; shorter ones name it after the bar. */
+const LABEL_INSIDE_MIN = 140;
 /** Used before the scroll area has been measured (and in tests). */
 const FALLBACK_VIEW = { width: 1000, height: 800 };
 
@@ -128,15 +132,19 @@ export function TimelineView(props: {
             }
             const b = r.bar;
             const s = fuzzyToYearFraction(b.start, 'start');
-            let e = b.end ? fuzzyToYearFraction(b.end, 'end') : b.openEnd ? today : s + 1;
+            // Open bars run to today; one whose service entry is still ahead is drawn a year wide.
+            let e = b.end ? fuzzyToYearFraction(b.end, 'end') : b.openEnd && today > s ? today : s + 1;
             if (b.prototypeOnly) e = Math.max(e, s + 1);
             const left = x(s);
-            const style: CSSProperties = { top: r.top + 4, left, width: Math.max(3, x(e) - left) };
-            const cls = ['timeline-bar', b.openEnd && 'open-end', b.startApprox && 'approx-start', b.endApprox && 'approx-end', b.prototypeOnly && 'prototype']
-              .filter(Boolean).join(' ');
+            const w = Math.max(b.openEnd ? OPEN_MIN : 3, x(e) - left);
+            const inside = b.openEnd && w >= LABEL_INSIDE_MIN;
+            const style: CSSProperties = { top: r.top + 4, left, width: w };
+            const cls = ['timeline-bar', b.openEnd && 'open-end', b.startApprox && 'approx-start', b.endApprox && 'approx-end',
+              b.prototypeOnly && 'prototype', inside && 'label-inside'].filter(Boolean).join(' ');
             return (
               <Link key={`${b.cardId}-${b.groupKey}`} to={`/card/${b.cardId}`} className={cls} style={style}
                 data-testid={`timeline-bar-${b.cardId}-${b.groupKey}`} title={dateText(b)}>
+                <span className="timeline-bar-fill" aria-hidden="true" />
                 <span className="timeline-bar-label">{b.name}</span>
               </Link>
             );

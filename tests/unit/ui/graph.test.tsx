@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { renderApp } from './render';
 import { makeTestRepos } from '../../helpers/test-db';
 import { pendingSaves } from '../../../src/ui/pending-saves';
-import { applyNodeChanges } from '../../../src/ui/graph/GraphCanvas';
+import { applyNodeChanges, mergeFlowNodes, settledMoves } from '../../../src/ui/graph/GraphCanvas';
 import type { Repositories } from '../../../src/core/repo';
 
 beforeEach(() => sessionStorage.clear());
@@ -81,6 +81,22 @@ describe('graph page', () => {
     await user.click(screen.getByTestId(`graph-remove-${t3485}`));
     await waitFor(() => expect(nodeIds()).toEqual([t34, pz4, panther].sort()));
     expect(await repos.cards.get(t3485)).toBeTruthy();
+  });
+
+  it('never puts the same card on the canvas twice, even when “show neighbours” is double-clicked', async () => {
+    const { repos, t34, t3485, pz4, panther } = await withSamples();
+    const { user } = await renderApp('/graph', repos);
+    await focusOn(user, 'T-34 (1941)');
+    await waitFor(() => expect(nodeIds()).toHaveLength(3));
+    const plus = screen.getByTestId(`graph-expand-${pz4}`);
+    fireEvent.click(plus);
+    fireEvent.click(plus);
+    fireEvent.doubleClick(plus);
+    await waitFor(() => expect(nodeIds()).toContain(panther));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(nodeIds()).toEqual([t34, t3485, pz4, panther].sort());
+    const stored = JSON.parse(sessionStorage.getItem('armory.graph.scratch')!) as { nodes: { cardId: string }[] };
+    expect(stored.nodes.map((n) => n.cardId).sort()).toEqual([t34, t3485, pz4, panther].sort());
   });
 
   it('keeps the scratch canvas for the session', async () => {
@@ -180,6 +196,31 @@ describe('dragging on the canvas', () => {
     expect(moving[0]).toEqual({ cardId: 'a', x: 50, y: 60, pinned: true });
     expect(moving[1]).toBe(nodes[1]);
     expect(applyNodeChanges(nodes, [{ type: 'select', id: 'a', selected: true }])).toBe(nodes);
+  });
+});
+
+describe('canvas performance', () => {
+  const noop = () => undefined;
+  const briefs = new Map([['a', { cardId: 'a', name: 'A', typeKey: 'tank', years: '' }], ['b', { cardId: 'b', name: 'B', typeKey: 'tank', years: '1940–' }]]);
+
+  it('commits a drag to the canvas only once it ends', () => {
+    const flow = [{ id: 'a', position: { x: 70, y: 80 }, data: {} }, { id: 'b', position: { x: 1, y: 2 }, data: {} }];
+    expect(settledMoves([{ type: 'position', id: 'a', position: { x: 50, y: 60 }, dragging: true }], flow)).toEqual([]);
+    expect(settledMoves([{ type: 'position', id: 'a', dragging: false }], flow))
+      .toEqual([{ type: 'position', id: 'a', position: { x: 70, y: 80 } }]);
+    // Keyboard moves carry no dragging flag and count at once.
+    expect(settledMoves([{ type: 'position', id: 'b', position: { x: 9, y: 9 } }], flow))
+      .toEqual([{ type: 'position', id: 'b', position: { x: 9, y: 9 } }]);
+  });
+
+  it('reuses unchanged boxes so React Flow does not redraw all of them', () => {
+    const placements = [{ cardId: 'a', x: 0, y: 0, pinned: false }, { cardId: 'b', x: 5, y: 5, pinned: false }];
+    const first = mergeFlowNodes([], placements, briefs, () => '', noop, noop);
+    const moved = mergeFlowNodes(first, [placements[0]!, { cardId: 'b', x: 6, y: 5, pinned: true }], briefs, () => '', noop, noop);
+    expect(moved[0]).toBe(first[0]);
+    expect(moved[1]).not.toBe(first[1]);
+    expect(moved[1]).toMatchObject({ position: { x: 6, y: 5 }, data: { pinned: true } });
+    expect(mergeFlowNodes(first, placements, new Map([['a', briefs.get('a')!]]), () => '', noop, noop).map((n) => n.id)).toEqual(['a']);
   });
 });
 

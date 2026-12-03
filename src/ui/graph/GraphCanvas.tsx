@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import {
   Controls, Handle, Position, ReactFlow, ReactFlowProvider, type Edge, type Node, type NodeChange, type NodeProps,
@@ -32,6 +32,24 @@ export function applyNodeChanges(nodes: NodePlacement[], changes: NodeChange[]):
   });
 }
 
+/**
+ * Position changes that should reach the saved canvas: drags only when they end (with the box's
+ * final position), other moves (keyboard) at once. Mid-drag frames stay inside React Flow.
+ */
+export function settledMoves(
+  changes: { type: 'position'; id: string; position?: { x: number; y: number }; dragging?: boolean }[],
+  flow: { id: string; position: { x: number; y: number } }[],
+): NodeChange[] {
+  const at = new Map(flow.map((n) => [n.id, n.position]));
+  const out: NodeChange[] = [];
+  for (const c of changes) {
+    if (c.dragging === true) continue;
+    const position = c.dragging === false ? at.get(c.id) ?? c.position : c.position;
+    if (position) out.push({ type: 'position', id: c.id, position });
+  }
+  return out;
+}
+
 type CardNodeData = {
   cardId: string; name: string; icon: string; years: string; pinned: boolean;
   onExpand: (id: string) => void; onRemove: (id: string) => void;
@@ -61,6 +79,30 @@ function CardNode(props: NodeProps<Node<CardNodeData>>) {
 
 const nodeTypes = { card: CardNode };
 
+/** React Flow boxes for the placements; a box whose position, pin and card are unchanged is reused as is. */
+export function mergeFlowNodes(
+  prev: Node<CardNodeData>[],
+  placements: NodePlacement[],
+  briefs: Map<string, CardBrief>,
+  iconOf: (typeKey: string) => string,
+  onExpand: (id: string) => void,
+  onRemove: (id: string) => void,
+): Node<CardNodeData>[] {
+  const old = new Map(prev.map((n) => [n.id, n]));
+  return placements.flatMap((p) => {
+    const b = briefs.get(p.cardId);
+    if (!b) return [];
+    const o = old.get(p.cardId);
+    const icon = iconOf(b.typeKey);
+    if (o && o.position.x === p.x && o.position.y === p.y && o.data.pinned === p.pinned && o.data.name === b.name
+      && o.data.years === b.years && o.data.icon === icon && o.data.onExpand === onExpand && o.data.onRemove === onRemove) return [o];
+    return [{
+      ...o, id: p.cardId, type: 'card', position: { x: p.x, y: p.y },
+      data: { cardId: p.cardId, name: b.name, icon, years: b.years, pinned: p.pinned, onExpand, onRemove },
+    }];
+  });
+}
+
 export function GraphCanvas(props: {
   nodes: NodePlacement[];
   briefs: Map<string, CardBrief>;
@@ -72,20 +114,13 @@ export function GraphCanvas(props: {
   const types = useCardTypes().data;
   const { briefs, onExpand, onRemove } = props;
   const [flowNodes, setFlowNodes] = useState<Node<CardNodeData>[]>([]);
+  const current = useRef(flowNodes);
 
   useEffect(() => {
     const iconOf = (k: string) => types?.find((t) => t.key === k)?.icon ?? '';
-    setFlowNodes((prev) => {
-      const old = new Map(prev.map((n) => [n.id, n]));
-      return props.nodes.flatMap((p) => {
-        const b = briefs.get(p.cardId);
-        if (!b) return [];
-        return [{
-          ...old.get(p.cardId), id: p.cardId, type: 'card', position: { x: p.x, y: p.y },
-          data: { cardId: p.cardId, name: b.name, icon: iconOf(b.typeKey), years: b.years, pinned: p.pinned, onExpand, onRemove },
-        }];
-      });
-    });
+    const next = mergeFlowNodes(current.current, props.nodes, briefs, iconOf, onExpand, onRemove);
+    current.current = next;
+    setFlowNodes(next);
   }, [props.nodes, briefs, types, onExpand, onRemove]);
 
   const edges = useMemo<Edge[]>(() => props.edges.map((e) => {
@@ -103,8 +138,10 @@ export function GraphCanvas(props: {
         <ReactFlow
           nodes={flowNodes} edges={edges} nodeTypes={nodeTypes} fitView nodesConnectable={false}
           onNodesChange={(changes) => {
-            setFlowNodes((n) => changes.applyTo(n));
-            const moves = changes.getByType('position').filter((c) => c.position);
+            const next = changes.applyTo(current.current);
+            current.current = next;
+            setFlowNodes(next);
+            const moves = settledMoves(changes.getByType('position'), next);
             if (moves.length) props.onMove(moves);
           }}
           onNodeDoubleClick={(_, node) => onExpand(node.id)}

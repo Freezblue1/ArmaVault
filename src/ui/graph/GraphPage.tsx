@@ -46,7 +46,12 @@ function GraphWorkspace(props: { layoutId: string | null; initial: CanvasState }
     if (take.length) {
       const lines = await repos.graph.graphEdges([...visibleIds, ...take], state.show);
       const placed = placeNear(take, visible.map((n) => ({ id: n.cardId, x: n.x, y: n.y })), lines);
-      update((s) => ({ ...s, nodes: [...s.nodes, ...placed.map((p) => ({ cardId: p.id, x: p.x, y: p.y, pinned: false }))] }));
+      // Another add may have landed meanwhile (double-clicks, overlapping drops): skip what's there now.
+      update((s) => {
+        const present = new Set(s.nodes.map((n) => n.cardId));
+        const added = placed.filter((p) => !present.has(p.id));
+        return added.length ? { ...s, nodes: [...s.nodes, ...added.map((p) => ({ cardId: p.id, x: p.x, y: p.y, pinned: false }))] } : s;
+      });
     }
     setNotice(leftOut > 0
       ? `Added ${plural(take.length, 'card', 'cards')}; ${leftOut} left out — the canvas takes up to ${GRAPH_DROP_LIMIT} cards at a time.`

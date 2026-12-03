@@ -182,3 +182,19 @@ describe('graph card details', () => {
     expect(await repos.graph.describe([])).toEqual([]);
   });
 });
+
+describe('graph review fixes', () => {
+  it('saves a canvas that still lists cards deleted for good (samples removed)', async () => {
+    const { repos } = await makeTestRepos();
+    const ids = await sampleIds(repos);
+    const mine = await repos.cards.create({ typeKey: 'tank', name: 'My Tiger' });
+    const stale = ids['Panther Ausf. A']!;
+    await repos.maintenance.deleteSamples();
+    const id = await repos.graph.create('After cleanup', { show: DEFAULT_GRAPH_SHOW, nodes: [
+      { cardId: stale, x: 0, y: 0, pinned: false }, { cardId: mine.id, x: 10, y: 10, pinned: false },
+    ] });
+    expect((await repos.graph.get(id))!.nodes.map((n) => n.name)).toEqual(['My Tiger']);
+    await repos.graph.saveNodes(id, [{ cardId: stale, x: 1, y: 1, pinned: false }, { cardId: mine.id, x: 2, y: 2, pinned: true }]);
+    expect((await repos.graph.get(id))!.nodes).toEqual([expect.objectContaining({ name: 'My Tiger', x: 2, y: 2 })]);
+  });
+});

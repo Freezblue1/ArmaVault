@@ -3,6 +3,31 @@
 All notable changes to Armory Codex are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.4.0] - 2026-12-03 — Phase 4: Graph and timeline
+
+### Added
+- A Graph page: a canvas you fill yourself. Add cards by search, from a collection, a smart collection or
+  the library's current filter (up to 300 at a time; the page says how many were left out), or focus on a
+  card to bring in everything related to it 1–3 steps out. Each box has "show neighbours" (or double-click)
+  and "remove from canvas"; removing never touches the card.
+- Lines on the graph are coloured by kind (lineage, rivals, shared design, fought together, custom) with a
+  legend and counts; switch kinds on and off, and optionally show vehicles that share a gun or engine and
+  plain links between cards (tank → gun, tank → battle).
+- New cards are placed next to what they relate to. Drag a card to place it (it stays pinned there);
+  Arrange tidies the rest the same way every time; Unpin all lets Arrange move everything.
+- Named layouts ("Eastern Front", "Cold War MBTs"): save the canvas as a layout, rename or delete it. A
+  layout remembers its cards, positions and visible line kinds, and saves itself as you work, including
+  right before the app closes. The scratch canvas is kept until the app is closed. A card deleted from the
+  library disappears from layouts and returns to the same spot if restored.
+- A Timeline page: each vehicle's service life as a bar, grouped by nation, family, role or type, with the
+  same filters as the library. Approximate dates fade in, cards still in service fade out towards today,
+  prototype-only cards are hatched, and a note counts cards with no dates. A card with two nations
+  appears under both.
+- War bands behind the bars (wars whose "Show as timeline band" isn't No), plus lighter bands for the
+  battles and campaigns in the shown vehicles' track records; "Edit wars" opens the war list in the library.
+- Zoom from the whole century down to single years (buttons, Fit, or Ctrl + wheel around the pointer).
+  Only the rows on screen are drawn, so thousands of cards stay quick.
+
 ## [0.3.0] - 2026-12-03 — Phase 3: Relations and lineage tree
 
 ### Added

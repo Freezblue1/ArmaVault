@@ -61,6 +61,28 @@ test('a layout built from a collection and a focus comes back after a restart', 
   await expect(nodes2).toHaveCount(4);
   for (const name of NAMES) await expect(nodes2.filter({ hasText: name })).toHaveCount(1);
   await expect(page2.locator('.react-flow__edge')).toHaveCount(3);
+
+  // Drag a card, then close at once: the new position (and its pin) must be saved.
+  const box = nodes2.filter({ hasText: 'T-34-85' });
+  const wrapper = page2.locator('.react-flow__node', { has: box });
+  const before = await wrapper.evaluate((el) => (el as HTMLElement).style.transform);
+  const grip = box.locator('.lineage-icon');
+  const g = (await grip.boundingBox())!;
+  await page2.mouse.move(g.x + g.width / 2, g.y + g.height / 2);
+  await page2.mouse.down();
+  for (let i = 1; i <= 10; i++) await page2.mouse.move(g.x + g.width / 2 + i * 15, g.y + g.height / 2 + i * 10);
+  await page2.mouse.up();
+  await expect(box).toHaveClass(/pinned/);
+  const after = await wrapper.evaluate((el) => (el as HTMLElement).style.transform);
+  expect(after).not.toBe(before);
+
+  app = await app.restart();
+  const page3 = app.page;
+  await page3.getByTestId('nav-graph').click();
+  await page3.getByTestId('graph-layout').selectOption({ label: 'Eastern Front' });
+  const box3 = page3.locator('[data-testid^="graph-node-"]').filter({ hasText: 'T-34-85' });
+  await expect(box3).toHaveClass(/pinned/);
+  await expect.poll(() => page3.locator('.react-flow__node', { has: box3 }).evaluate((el) => (el as HTMLElement).style.transform)).toBe(after);
 });
 
 test('the timeline groups the samples by nation with war bands, zooms and opens a card', async () => {

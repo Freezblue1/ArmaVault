@@ -159,7 +159,14 @@ export class GraphRepo {
   private async writeNodes(tx: SqlDriver, layoutId: string, nodes: NodePlacement[]): Promise<void> {
     const now = this.clock();
     for (let i = 0; i < nodes.length; i += CHUNK) {
-      const chunk = nodes.slice(i, i + CHUNK);
+      const part = nodes.slice(i, i + CHUNK);
+      // A canvas can still list cards removed for good (e.g. deleted samples); those are skipped.
+      // Soft-deleted cards still exist, so their nodes are kept for when they are restored.
+      const exists = new Set((await tx.query<{ id: string }>(
+        `SELECT id FROM card WHERE id IN (${marks(part.length)})`, part.map((n) => n.cardId),
+      )).map((r) => r.id));
+      const chunk = part.filter((n) => exists.has(n.cardId));
+      if (!chunk.length) continue;
       const params: SqlValue[] = [];
       for (const n of chunk) params.push(this.ids(), layoutId, n.cardId, n.x, n.y, n.pinned ? 1 : 0, now, now);
       await tx.execute(

@@ -60,7 +60,8 @@ export function TimelinePage() {
   const anchor = useRef<{ year: number; offset: number } | null>(null);
   const live = useRef({ index, px, from: data?.span.from ?? 0 });
   live.current = { index, px, from: data?.span.from ?? 0 };
-  const hasData = data !== undefined;
+  // The scroll area exists only while there are bars; re-attach whenever it (re)appears.
+  const shown = data !== undefined && data.groups.length > 0;
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
@@ -76,7 +77,7 @@ export function TimelinePage() {
     };
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => el.removeEventListener('wheel', onWheel);
-  }, [hasData]);
+  }, [shown]);
   useLayoutEffect(() => {
     const el = scrollRef.current;
     const a = anchor.current;
