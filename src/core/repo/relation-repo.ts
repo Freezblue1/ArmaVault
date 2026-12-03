@@ -27,6 +27,19 @@ export type RelationView = {
   direction: 'out' | 'in';
 };
 
+export type SharedPart = { part: 'gun' | 'engine'; partId: string; partName: string; cards: { id: string; name: string }[] };
+
+export type LineageGraph = {
+  nodes: { id: string; name: string; typeKey: string; dateKey: number | null; years: string; inScope: boolean }[];
+  edges: { parent: string; child: string; typeKey: string }[];
+  /** Set when a card's lineage was larger than the 300-card limit. */
+  truncated?: boolean;
+};
+
+/** Links that count as "the same gun" or "the same engine". */
+const PART_PATHS = ['main_guns.gun', 'secondary_weapons.gun', 'guns.gun', 'defensive_guns.gun', 'engines.engine'];
+const MAX_NODES = 300;
+
 type TypeRow = {
   id: string; key: string; label: string; inverse_label: string | null; symmetric: number; category: string;
   lineage: string | null; is_builtin: number;
@@ -127,6 +140,108 @@ export class RelationRepo {
 
   async restore(id: string): Promise<void> {
     await this.db.execute('UPDATE relation SET deleted_at = NULL, updated_at = ? WHERE id = ?', [this.clock(), id]);
+  }
+
+  /** Other live vehicles that use the same gun or engine as this card (derived from card links). */
+  async sharedParts(cardId: string): Promise<SharedPart[]> {
+    const rows = await this.db.query<{ part_id: string; part_name: string; path: string; other_id: string; other_name: string }>(
+      `SELECT DISTINCT mine.target_card_id AS part_id, p.name AS part_name, mine.field_path AS path, o.id AS other_id, o.name AS other_name
+         FROM card_ref mine
+         JOIN card p ON p.id = mine.target_card_id AND p.deleted_at IS NULL
+         JOIN card_ref theirs ON theirs.target_card_id = mine.target_card_id AND theirs.card_id <> mine.card_id
+         JOIN card o ON o.id = theirs.card_id AND o.deleted_at IS NULL
+        WHERE mine.card_id = ?
+          AND mine.field_path IN (${PART_PATHS.map(() => '?').join(', ')})
+          AND theirs.field_path IN (${PART_PATHS.map(() => '?').join(', ')})
+        ORDER BY p.name_fold, o.name_fold`,
+      [cardId, ...PART_PATHS, ...PART_PATHS],
+    );
+    const out: SharedPart[] = [];
+    for (const r of rows) {
+      const part = r.path === 'engines.engine' ? 'engine' : 'gun';
+      let entry = out.find((e) => e.partId === r.part_id);
+      if (!entry) {
+        entry = { part, partId: r.part_id, partName: r.part_name, cards: [] };
+        out.push(entry);
+      }
+      if (!entry.cards.some((c) => c.id === r.other_id)) entry.cards.push({ id: r.other_id, name: r.other_name });
+    }
+    return out.sort((a, b) => (a.part === b.part ? 0 : a.part === 'gun' ? -1 : 1));
+  }
+
+  /** Lineage graph for a card (its whole connected lineage) or a family (members plus one link outside). */
+  async lineage(scope: { familyKey: string } | { cardId: string }): Promise<LineageGraph> {
+    const rows = await this.db.query<{ from_id: string; to_id: string; key: string; lineage: string }>(
+      `SELECT r.from_card_id AS from_id, r.to_card_id AS to_id, t.key, t.lineage
+         FROM relation r
+         JOIN relation_type t ON t.id = r.relation_type_id AND t.deleted_at IS NULL AND t.lineage IS NOT NULL
+         JOIN card f ON f.id = r.from_card_id AND f.deleted_at IS NULL
+         JOIN card d ON d.id = r.to_card_id AND d.deleted_at IS NULL
+        WHERE r.deleted_at IS NULL`,
+    );
+    const all = rows.map((r) => (r.lineage === 'from_is_parent'
+      ? { parent: r.from_id, child: r.to_id, typeKey: r.key }
+      : { parent: r.to_id, child: r.from_id, typeKey: r.key }));
+    const neighbours = new Map<string, string[]>();
+    for (const e of all) {
+      neighbours.set(e.parent, [...(neighbours.get(e.parent) ?? []), e.child]);
+      neighbours.set(e.child, [...(neighbours.get(e.child) ?? []), e.parent]);
+    }
+
+    let included: Map<string, boolean>; // id → in scope
+    let truncated = false;
+    if ('cardId' in scope) {
+      included = new Map([[scope.cardId, true]]);
+      let frontier = [scope.cardId];
+      while (frontier.length && included.size < MAX_NODES) {
+        const next: string[] = [];
+        for (const id of frontier) {
+          for (const n of neighbours.get(id) ?? []) {
+            if (included.has(n)) continue;
+            if (included.size >= MAX_NODES) {
+              truncated = true;
+              break;
+            }
+            included.set(n, true);
+            next.push(n);
+          }
+        }
+        frontier = next;
+      }
+    } else {
+      const members = await this.db.query<{ id: string }>(
+        `SELECT DISTINCT c.id FROM card_index ix JOIN card c ON c.id = ix.card_id AND c.deleted_at IS NULL
+          WHERE ix.path = 'family' AND ix.key = ?`,
+        [scope.familyKey],
+      );
+      included = new Map(members.map((m) => [m.id, true]));
+      for (const m of members) for (const n of neighbours.get(m.id) ?? []) if (!included.has(n)) included.set(n, false);
+    }
+
+    const ids = [...included.keys()];
+    if (!ids.length) return { nodes: [], edges: [] };
+    const marks = ids.map(() => '?').join(', ');
+    const info = await this.db.query<{ id: string; name: string; type_key: string; entry: number | null; proto: number | null; design: number | null; retired: number | null }>(
+      `SELECT c.id, c.name, t.key AS type_key,
+              (SELECT MIN(d_start) FROM card_index WHERE card_id = c.id AND path = 'service_entry') AS entry,
+              (SELECT MIN(d_start) FROM card_index WHERE card_id = c.id AND path = 'first_prototype') AS proto,
+              (SELECT MIN(d_start) FROM card_index WHERE card_id = c.id AND path = 'design_start') AS design,
+              (SELECT MAX(d_end) FROM card_index WHERE card_id = c.id AND path = 'retirement') AS retired
+         FROM card c JOIN card_type t ON t.id = c.card_type_id WHERE c.id IN (${marks})`,
+      ids,
+    );
+    const year = (v: number | null) => (v === null ? null : Math.floor(v / 10000));
+    const nodes = info.map((r) => {
+      const a = year(r.entry);
+      const b = year(r.retired);
+      return {
+        id: r.id, name: r.name, typeKey: r.type_key, dateKey: r.entry ?? r.proto ?? r.design,
+        years: a === null ? '' : b === null ? `${a}–` : a === b ? String(a) : `${a}–${b}`,
+        inScope: included.get(r.id) ?? false,
+      };
+    });
+    const edges = all.filter((e) => included.has(e.parent) && included.has(e.child));
+    return truncated ? { nodes, edges, truncated } : { nodes, edges };
   }
 
   /** Live relations of a card whose other card is live too, worded from this card's side. */
