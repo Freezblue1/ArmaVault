@@ -17,8 +17,8 @@ export async function countSamples(db: SqlDriver): Promise<number> {
 }
 
 /** Adds the sample cards (skipped entirely if any sample card already exists). */
-export async function loadSamples(repos: Repositories, db: SqlDriver): Promise<{ created: number }> {
-  if ((await countSamples(db)) > 0) return { created: 0 };
+export async function loadSamples(repos: Repositories, db: SqlDriver): Promise<{ created: number; vehicles: number }> {
+  if ((await countSamples(db)) > 0) return { created: 0, vehicles: 0 };
   const idOf = new Map<string, string>();
 
   const choiceKey = async (def: ColumnDef, typeKey: string, label: string): Promise<string> => {
@@ -84,7 +84,7 @@ export async function loadSamples(repos: Repositories, db: SqlDriver): Promise<{
     const card = await repos.cards.create({ typeKey: sc.typeKey, name: sc.name, data, isSample: true });
     idOf.set(sc.key, card.id);
   }
-  return { created: SAMPLE_CARDS.length };
+  return { created: SAMPLE_CARDS.length, vehicles: SAMPLE_CARDS.filter((s) => s.typeKey === 'tank' || s.typeKey === 'aircraft').length };
 }
 
 /**

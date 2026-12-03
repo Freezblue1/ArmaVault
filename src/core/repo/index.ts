@@ -7,6 +7,7 @@ import { LibraryRepo } from './library-repo';
 import { TagRepo } from './tag-repo';
 import { CollectionRepo } from './collection-repo';
 import { SmartCollectionRepo } from './smart-repo';
+import { MaintenanceRepo } from './maintenance-repo';
 
 export { CardRepo, fieldPathLabel, type ListCardsOptions, type RefLink } from './card-repo';
 export { CardTypeRepo } from './card-type-repo';
@@ -24,13 +25,14 @@ export interface Repositories {
   tags: TagRepo;
   collections: CollectionRepo;
   smart: SmartCollectionRepo;
+  maintenance: MaintenanceRepo;
 }
 
 export function createRepositories(db: SqlDriver, opts: { ids?: IdGen; clock?: Clock } = {}): Repositories {
   const ids = opts.ids ?? defaultIdGen;
   const clock = opts.clock ?? defaultClock;
   const cardTypes = new CardTypeRepo(db);
-  return {
+  const repos: Repositories = {
     cardTypes,
     choices: new ChoiceRepo(db, ids, clock),
     cards: new CardRepo(db, cardTypes, ids, clock),
@@ -38,5 +40,7 @@ export function createRepositories(db: SqlDriver, opts: { ids?: IdGen; clock?: C
     tags: new TagRepo(db, ids, clock),
     collections: new CollectionRepo(db, ids, clock),
     smart: new SmartCollectionRepo(db, ids, clock),
+    maintenance: new MaintenanceRepo(db, cardTypes, () => repos),
   };
+  return repos;
 }
