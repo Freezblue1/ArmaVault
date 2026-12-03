@@ -191,7 +191,13 @@ a { color: var(--olive); }
 .mention { color: var(--olive); font-weight: 600; text-decoration: none; background: rgb(74 90 38 / 0.08); padding: 0 0.15em; border-radius: 2px; }
 
 /* linked panel */
-.linked-panel { align-self: start; position: sticky; top: 1rem; background: var(--plate); border: 1px solid var(--rivet); border-radius: 3px; padding: 0.75rem 0.875rem; }
+.related-panel { align-self: start; position: sticky; top: 1rem; max-height: calc(100vh - 2rem); overflow: auto; background: var(--plate); border: 1px solid var(--rivet); border-radius: 3px; padding: 0.75rem 0.875rem; }
+.related-panel h2 { font-size: var(--step-1); margin: 0 0 0.5rem; }
+.related-heading { font-size: var(--step-0); margin: 1rem 0 0.25rem; padding-top: 0.5rem; border-top: 1px solid var(--rivet); }
+.related-group ul { list-style: none; margin: 0; padding: 0; }
+.related-group li { display: flex; align-items: center; gap: 0.25rem; padding: 0.15rem 0; }
+.related-group li .btn { padding: 0 0.3rem; margin-left: auto; }
+.add-relation { display: flex; flex-direction: column; gap: 0.375rem; margin: 0.5rem 0; padding: 0.5rem; background: #fff; border: 1px solid var(--rivet); border-radius: 2px; }
 .linked-panel h2 { font-size: var(--step-1); margin: 0 0 0.5rem; }
 .linked-panel h3 { font-size: var(--step--1); color: var(--graphite); font-weight: 600; margin: 0.75rem 0 0.25rem; }
 .linked-panel ul { list-style: none; margin: 0; padding: 0; }

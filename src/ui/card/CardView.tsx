@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router';
 import { useInlineEdit, type Parsed } from '../fields/useInlineEdit';
-import { LinkedPanel } from './LinkedPanel';
+import { RelatedPanel } from './RelatedPanel';
 import { AddToCollection, CardTags } from './CardTags';
 import { useToast } from './UndoToast';
 import { useQueryClient } from '@tanstack/react-query';
@@ -178,7 +178,7 @@ function CardBody(props: { card: Card; type: CardType }) {
           />
         ))}
       </article>
-      <LinkedPanel cardId={card.id} />
+      <RelatedPanel cardId={card.id} cardName={card.name} />
     </div>
   );
 }

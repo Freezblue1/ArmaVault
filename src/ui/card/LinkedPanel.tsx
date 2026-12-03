@@ -14,14 +14,14 @@ export function LinkedPanel(props: { cardId: string }) {
   const refs = useRefs(props.cardId).data;
   const types = useCardTypes().data ?? [];
   const typeOf = (key: string) => types.find((t) => t.key === key);
-  if (!refs) return <aside className="linked-panel" data-testid="linked-panel" aria-label="Linked cards" />;
+  if (!refs) return <section className="linked-panel" data-testid="linked-panel" aria-label="Linked cards" />;
 
   const outgoing = groupBy(refs.outgoing, (l) => l.fieldLabel);
   const incoming = groupBy(refs.incoming, (l) => `${typeOf(l.cardTypeKey)?.namePlural ?? l.cardTypeKey} via ${l.fieldLabel}`);
 
   return (
-    <aside className="linked-panel" data-testid="linked-panel" aria-label="Linked cards">
-      <h2>Linked cards</h2>
+    <section className="linked-panel" data-testid="linked-panel" aria-label="Linked cards">
+      <h3 className="related-heading">Links</h3>
       {outgoing.length === 0 && incoming.length === 0 && (
         <p className="linked-empty">No links yet. Pick a gun, engine or conflict in this card’s fields and it will show up here.</p>
       )}
@@ -40,7 +40,7 @@ export function LinkedPanel(props: { cardId: string }) {
           </ul>
         </div>
       ))}
-      {incoming.length > 0 && <h2 className="linked-from">Linked from</h2>}
+      {incoming.length > 0 && <h3 className="related-heading">Linked from</h3>}
       {incoming.map(([label, links]) => (
         <div role="group" aria-label={label} key={`in:${label}`}>
           <h3>{label}</h3>
@@ -56,6 +56,6 @@ export function LinkedPanel(props: { cardId: string }) {
           </ul>
         </div>
       ))}
-    </aside>
+    </section>
   );
 }
