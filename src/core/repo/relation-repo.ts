@@ -87,6 +87,12 @@ export class RelationRepo {
     });
   }
 
+  /** Live relations of a type (shown before deleting it). */
+  async countForType(id: string): Promise<number> {
+    const [r] = await this.db.query<{ n: number }>('SELECT COUNT(*) AS n FROM relation WHERE relation_type_id = ? AND deleted_at IS NULL', [id]);
+    return r?.n ?? 0;
+  }
+
   /** Deletes a custom type and its relations; returns how many live relations went with it. */
   async deleteType(id: string): Promise<{ relations: number }> {
     return this.db.transaction(async (tx) => {

@@ -301,3 +301,20 @@ kbd { font: inherit; font-size: 0.75rem; padding: 0 0.3rem; border: 1px solid va
 .settings-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
 .settings-message { margin-top: 1rem; padding: 0.5rem 0.75rem; background: var(--plate); border-left: 3px solid var(--signal); }
 .cap-notice { margin: 0.5rem 0; padding: 0.4rem 0.6rem; background: #fbf3d2; border-left: 3px solid var(--signal); }
+.lineage-controls { flex-direction: row; flex-wrap: wrap; align-items: flex-start; gap: 0.75rem; }
+.lineage-card-picker { min-width: 18rem; max-width: 24rem; }
+.lineage-wrap { display: flex; flex-direction: column; gap: 0.5rem; height: 100%; }
+.lineage-canvas { height: calc(100vh - 14rem); min-height: 24rem; border: 1px solid var(--rivet); border-radius: 3px; background: var(--plate); }
+.legend { display: flex; flex-wrap: wrap; gap: 1rem; color: var(--graphite); font-size: var(--step--1); }
+.legend-item { display: inline-flex; align-items: center; gap: 0.4rem; color: var(--gunmetal); }
+.lineage-node { width: 190px; padding: 0.4rem 0.6rem; background: var(--plate); border: 1px solid var(--rivet); border-top: 3px solid var(--gunmetal); border-radius: 2px; display: flex; flex-direction: column; gap: 0.1rem; }
+.lineage-node.faded { opacity: 0.5; border-top-color: var(--graphite); }
+.lineage-name { font-family: var(--font-plate); font-weight: 800; font-size: 1.15rem; line-height: 1.05; color: var(--gunmetal); text-decoration: none; }
+.lineage-name:hover { text-decoration: underline; }
+.lineage-icon { color: var(--graphite); }
+.lineage-years { color: var(--graphite); font-size: var(--step--1); }
+.type-list { list-style: none; padding: 0; margin: 0.5rem 0; }
+.type-list li { display: flex; align-items: center; gap: 0.75rem; padding: 0.3rem 0; border-bottom: 1px solid rgb(195 202 194 / 0.5); }
+.type-name { font-weight: 600; min-width: 12rem; }
+.new-type { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin-top: 0.5rem; }
+.new-type .input { width: 14rem; }

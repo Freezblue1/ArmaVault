@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { invalidateCards } from '../queries';
 import { useRepos } from '../repo-context';
+import { RelationTypes } from './RelationTypes';
 
 export function SettingsView() {
   const repos = useRepos();
@@ -59,6 +60,8 @@ export function SettingsView() {
           Rebuild search index
         </button>
       </section>
+
+      <RelationTypes />
 
       {message && <p className="settings-message" role="status">{message}</p>}
 
