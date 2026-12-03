@@ -4,16 +4,19 @@
  * choices as labels, references as "@<sample key>", rows as arrays of objects.
  * Figures are commonly published values, entered as best effort.
  */
+import { toSI } from '../units/units';
+
 export type SampleValue = number | string | string[] | SampleRow[];
 export type SampleRow = Record<string, SampleValue>;
 export type SampleCard = { key: string; typeKey: string; name: string; data: Record<string, SampleValue> };
 
-const mm = (x: number) => x / 1000;
-const t = (x: number) => x * 1000;
-const kmh = (x: number) => x / 3.6;
-const hp = (x: number) => x * 735.49875;
-const kN = (x: number) => x * 1000;
-const km = (x: number) => x * 1000;
+// Same conversion as typed values and filter input, so filter boundaries match exactly.
+const mm = (x: number) => toSI(x, 'mm');
+const t = (x: number) => toSI(x, 't');
+const kmh = (x: number) => toSI(x, 'km_h');
+const hp = (x: number) => toSI(x, 'hp_metric');
+const kN = (x: number) => toSI(x, 'kN');
+const km = (x: number) => toSI(x, 'km');
 
 const DE = 'Germany (1933–45)';
 const SU = 'Soviet Union';

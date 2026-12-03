@@ -179,8 +179,12 @@ export class CardRepo {
     await this.db.execute('UPDATE card SET deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL', [now, now, id]);
   }
 
+  /** Brings a card back and re-indexes it: linked cards may have changed while it was deleted. */
   async restore(id: string): Promise<void> {
-    await this.db.execute('UPDATE card SET deleted_at = NULL, updated_at = ? WHERE id = ?', [this.clock(), id]);
+    await this.db.transaction(async (tx) => {
+      await tx.execute('UPDATE card SET deleted_at = NULL, updated_at = ? WHERE id = ?', [this.clock(), id]);
+      await writeCardIndex(tx, this.types, id);
+    });
   }
 
   async outgoingRefs(id: string): Promise<RefLink[]> {

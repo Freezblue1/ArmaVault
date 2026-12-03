@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { ChoiceConfig } from '../../core/domain/types';
 import { foldText } from '../../core/text';
-import { qk, useAllowsQuickAdd, useChoices } from '../queries';
+import { useAllowsQuickAdd, useChoices } from '../queries';
 import { useRepos } from '../repo-context';
 import { Combo, type ComboOption } from './Combo';
 import { errorMessage, type FieldEditorProps } from './types';
@@ -53,7 +53,7 @@ export function ChoiceField(p: FieldEditorProps) {
     if (o.create) {
       try {
         key = (await repos.choices.quickAdd(listKey, o.value)).key;
-        await client.invalidateQueries({ queryKey: qk.choices(listKey) });
+        await client.invalidateQueries({ queryKey: ['choices'] });
       } catch (err) {
         setError(errorMessage(err));
         return;

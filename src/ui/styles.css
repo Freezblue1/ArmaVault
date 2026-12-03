@@ -294,3 +294,4 @@ kbd { font: inherit; font-size: 0.75rem; padding: 0 0.3rem; border: 1px solid va
 .settings-section p { max-width: 65ch; }
 .settings-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
 .settings-message { margin-top: 1rem; padding: 0.5rem 0.75rem; background: var(--plate); border-left: 3px solid var(--signal); }
+.cap-notice { margin: 0.5rem 0; padding: 0.4rem 0.6rem; background: #fbf3d2; border-left: 3px solid var(--signal); }

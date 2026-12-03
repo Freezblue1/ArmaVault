@@ -66,7 +66,11 @@ export function useRefs(id: string) {
 
 /** Refreshes everything derived from cards after a write (lists, library, counts). */
 export async function invalidateCards(client: QueryClient): Promise<void> {
-  await Promise.all([client.invalidateQueries({ queryKey: qk.cards }), client.invalidateQueries({ queryKey: ['organize'] })]);
+  await Promise.all([
+    client.invalidateQueries({ queryKey: qk.cards }),
+    client.invalidateQueries({ queryKey: ['organize'] }),
+    client.invalidateQueries({ queryKey: ['choices'] }),
+  ]);
 }
 
 export function useLibrarySearch(query: LibraryQuery, valuePaths: string[], limit = 2000) {

@@ -24,6 +24,7 @@ export function TableView(props: {
   selected: Set<string>;
   onToggle: (id: string) => void;
   onToggleAll: (ids: string[]) => void;
+  viewKey: string;
 }) {
   const types = useCardTypes().data ?? [];
   const system = useUnitSystem();
@@ -31,7 +32,7 @@ export function TableView(props: {
   const listKeys = [...new Set(props.columns.map((c) => metaOf(c)?.list).filter((l): l is string => !!l)
     .flatMap((l) => (l.startsWith('roles_') ? ['roles_tank', 'roles_aircraft', 'roles_gun', 'roles_engine', 'roles_conflict'] : [l])))];
   const labels = useChoiceLabels(listKeys).data ?? {};
-  const { shown, more, sentinel } = useIncremental(props.items.length);
+  const { shown, more, sentinel } = useIncremental(props.items.length, props.viewKey);
   const visible = props.items.slice(0, shown);
   const allSelected = visible.length > 0 && visible.every((i) => props.selected.has(i.id));
 

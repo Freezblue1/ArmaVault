@@ -3,6 +3,26 @@
 All notable changes to Armory Codex are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.2.0] - 2026-12-03 — Phase 2: Library, search and filters
+
+### Added
+- The library is now the home screen: a grid of name-plate tiles (role, nation, service years and three key
+  figures such as main gun, front armor and weight) or a table with the columns you choose, including
+  calculated values. Click a column to sort; cards with no value always sort last.
+- Filters that combine: card type, nation, operator, family, role, era, years in service (with an option to
+  include prototypes), main gun caliber, gun type, a specific gun, armor by zone (effective or physical,
+  hull upper front by default), top speed, conflict and outcome (a war includes its battles), tags,
+  collections, words, and a condition on any other field.
+- Ctrl+K search over names, designations, notes, history and track record, with the matching words
+  highlighted. "Kursk" finds every vehicle that fought there; a gun's name finds every vehicle that mounts it.
+- Tags with colours, collections you fill by hand, and smart collections that save a filtered view
+  (filters, sort, grid or table, columns) and stay up to date. Tag and collect cards from their page, or
+  select rows in the table and act on all of them.
+- Opening a card and pressing Back returns to the library exactly as you left it.
+- Settings: load 20 sample tanks and aircraft (with their guns, engines and battles) to try things out,
+  remove them again in one step without touching your own cards, and rebuild the search index.
+- Filters and search stay fast with thousands of cards (about 50 ms at 5,000 cards).
+
 ## [0.1.0] - 2026-12-02 — Phase 1: Foundations
 
 ### Added

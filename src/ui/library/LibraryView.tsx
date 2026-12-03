@@ -16,19 +16,29 @@ export const TILE_PATHS = [
   'max_speed', 'ceiling', 'caliber', 'power', 'thrust_dry', 'start', 'end',
 ];
 
+/** Remembers the scroll position per library view; a view never seen before starts at the top. */
 function useScrollMemory(ready: boolean) {
   const ref = useRef<HTMLDivElement>(null);
   const location = useLocation();
-  const key = `armory.scroll.${location.pathname}${location.search}`;
+  const viewKey = `${location.pathname}${location.search}`;
+  const key = `armory.scroll.${viewKey}`;
   useEffect(() => {
     if (!ready || !ref.current) return;
-    const saved = Number(sessionStorage.getItem(key) ?? 0);
-    if (saved) ref.current.scrollTop = saved;
+    ref.current.scrollTop = Number(sessionStorage.getItem(key) ?? 0) || 0;
   }, [ready, key]);
   const onScroll = () => {
     if (ref.current) sessionStorage.setItem(key, String(ref.current.scrollTop));
   };
-  return { ref, onScroll };
+  return { ref, onScroll, viewKey };
+}
+
+export const LIBRARY_LIMIT = 2000;
+
+/** Note shown when a search matches more cards than the library lists at once. */
+export function capNotice(total: number, shown: number): string | null {
+  if (total <= shown) return null;
+  const n = (x: number) => x.toLocaleString('en-US');
+  return `Showing the first ${n(shown)} of ${n(total)} cards. Add filters to narrow the list.`;
 }
 
 /** Card types whose fields the column picker and filters offer. */
@@ -57,11 +67,18 @@ export function LibraryView(props: {
   const columns = query.columns ?? DEFAULT_COLUMNS;
   const effective = useMemo(() => ({ ...query, conditions: [...(base ?? []), ...query.conditions] }), [query, base]);
   const valuePaths = useMemo(() => [...new Set([...TILE_PATHS, ...(view === 'table' ? columns : [])])], [view, columns]);
-  const search = useLibrarySearch(effective, valuePaths);
+  const search = useLibrarySearch(effective, valuePaths, LIBRARY_LIMIT);
   const paths = useIndexedPaths(visibleTypes(effective.conditions)).data ?? [];
-  const { ref, onScroll } = useScrollMemory(!search.isPending);
+  const { ref, onScroll, viewKey } = useScrollMemory(!search.isPending);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const items = search.data?.items ?? [];
+  const notice = search.data ? capNotice(search.data.total, items.length) : null;
+
+  // Ticked cards may no longer be visible once the filters change, so start the selection over.
+  const conditionsKey = JSON.stringify(effective.conditions);
+  useEffect(() => {
+    setSelected(new Set());
+  }, [conditionsKey]);
 
   const toggle = (id: string) => setSelected((s) => {
     const n = new Set(s);
@@ -89,13 +106,14 @@ export function LibraryView(props: {
         )}
       </div>
       <div className="library-scroll" ref={ref} onScroll={onScroll}>
+        {notice && <p className="cap-notice" role="status">{notice}</p>}
         {search.data && items.length === 0 ? (
           <p className="empty-main">{props.emptyText ?? 'No cards match these filters.'}</p>
         ) : view === 'table' ? (
           <TableView items={items} columns={columns} paths={paths} sort={query.sort} onSort={(s) => setQuery({ ...query, sort: s })}
-            selected={selected} onToggle={toggle} onToggleAll={toggleAll} />
+            selected={selected} onToggle={toggle} onToggleAll={toggleAll} viewKey={viewKey} />
         ) : (
-          <GridView items={items} />
+          <GridView items={items} viewKey={viewKey} />
         )}
       </div>
     </div>

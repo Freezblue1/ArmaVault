@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
-import { HashRouter, Outlet, Route, Routes } from 'react-router';
+import { HashRouter, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router';
+import { ErrorBoundary } from './ErrorBoundary';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Repositories } from '../core/repo';
 import { RepoProvider } from './repo-context';
@@ -22,12 +23,16 @@ export function AppProviders(props: { repos: Repositories; children: ReactNode }
 }
 
 function Shell() {
+  const navigate = useNavigate();
+  const location = useLocation();
   return (
     <ToastProvider>
       <div className="shell">
         <Sidebar />
         <main className="main">
-          <Outlet />
+          <ErrorBoundary key={location.pathname} onReset={() => void navigate('/', { replace: true })}>
+            <Outlet />
+          </ErrorBoundary>
         </main>
       </div>
       <QuickSearch />

@@ -8,11 +8,36 @@ export function encodeQuery(q: LibraryQuery): string {
   return encodeURIComponent(JSON.stringify(q));
 }
 
+const strings = (x: unknown) => Array.isArray(x) && x.every((s) => typeof s === 'string');
+
+/** Shape check for one condition, so a hand-edited or stale link can never crash the library. */
+function isCondition(x: unknown): boolean {
+  if (!x || typeof x !== 'object') return false;
+  const c = x as Record<string, unknown>;
+  switch (c.kind) {
+    case 'category': case 'type': case 'tag': case 'collection':
+      return strings(c.anyOf);
+    case 'choice': case 'ref':
+      return strings(c.paths) && strings(c.anyOf);
+    case 'number': case 'date':
+      return strings(c.paths);
+    case 'inService':
+      return typeof c.from === 'number' && typeof c.to === 'number';
+    case 'row':
+      return typeof c.rows === 'string' && Array.isArray(c.where) && c.where.every(isCondition);
+    case 'text':
+      return typeof c.query === 'string';
+    default:
+      return false;
+  }
+}
+
 const isQuery = (x: unknown): x is LibraryQuery => {
   if (!x || typeof x !== 'object') return false;
   const q = x as Record<string, unknown>;
   const sort = q.sort as Record<string, unknown> | undefined;
-  return Array.isArray(q.conditions) && !!sort && typeof sort.path === 'string' && (sort.dir === 'asc' || sort.dir === 'desc');
+  return Array.isArray(q.conditions) && q.conditions.every(isCondition)
+    && !!sort && typeof sort.path === 'string' && (sort.dir === 'asc' || sort.dir === 'desc');
 };
 
 /** Reads a query from the URL value; anything missing or malformed gives the default query. */

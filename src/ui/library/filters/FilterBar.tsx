@@ -115,6 +115,12 @@ export function FilterBar(props: { query: LibraryQuery; onChange: (q: LibraryQue
     paths: Object.fromEntries(paths.map((p) => [p.path, { label: p.label, ...(p.unit ? { unit: p.unit.metric } : {}), ...(p.list ? { list: p.list } : {}) }])),
   };
 
+  // An open editor refers to a chip by position; if the filters change underneath it, close it.
+  const conditionsKey = JSON.stringify(query.conditions);
+  useEffect(() => {
+    setEditing(null);
+  }, [conditionsKey]);
+
   useEffect(() => {
     if (!menu) return;
     const close = (e: MouseEvent) => {

@@ -25,7 +25,7 @@ export function ColumnPicker(props: { paths: IndexedPath[]; columns: string[]; o
       </button>
       {open && (
         <div className="popover column-list" role="group" aria-label="Columns">
-          {props.paths.map((p) => (
+          {props.paths.filter((p) => p.kind !== 'ref').map((p) => (
             <label key={p.path} className="check-row">
               <input
                 type="checkbox"

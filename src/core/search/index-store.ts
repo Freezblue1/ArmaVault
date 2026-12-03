@@ -8,6 +8,9 @@ import { buildIndexRows, type TargetInfo } from './index-builder';
 export const INDEX_VERSION = 1;
 export const INDEX_VERSION_SETTING = 'search_index_version';
 
+/** Rows per multi-row INSERT (7 values each, well under SQLite's parameter limit). */
+const BATCH = 200;
+
 type CardRow = {
   id: string; type_key: string; name: string; data: string; cover_media_id: string | null; is_sample: number;
   card_type_id: string; created_at: string; updated_at: string; deleted_at: string | null;
@@ -55,14 +58,21 @@ export async function writeCardIndex(tx: SqlDriver, types: CardTypeRepo, cardId:
     if (t) targets.set(id, { type: await types.get(t.typeKey, tx), card: t });
   }
 
-  for (const r of refs) {
-    await tx.execute('INSERT INTO card_ref (card_id, field_path, target_card_id) VALUES (?, ?, ?)', [cardId, r.fieldPath, r.targetId]);
+  // Multi-row inserts: in the app every statement is one call to the Rust bridge.
+  const unique = [...new Map(refs.map((r) => [`${r.fieldPath}\u0000${r.targetId}`, r])).values()];
+  for (let i = 0; i < unique.length; i += BATCH) {
+    const chunk = unique.slice(i, i + BATCH);
+    await tx.execute(
+      `INSERT INTO card_ref (card_id, field_path, target_card_id) VALUES ${chunk.map(() => '(?, ?, ?)').join(', ')}`,
+      chunk.flatMap((r) => [cardId, r.fieldPath, r.targetId]),
+    );
   }
   const { index, fts } = buildIndexRows(type, card, (id) => targets.get(id));
-  for (const row of index) {
+  for (let i = 0; i < index.length; i += BATCH) {
+    const chunk = index.slice(i, i + BATCH);
     await tx.execute(
-      'INSERT INTO card_index (card_id, path, row_key, num, key, d_start, d_end) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      [cardId, row.path, row.rowKey, row.num, row.key, row.dStart, row.dEnd],
+      `INSERT INTO card_index (card_id, path, row_key, num, key, d_start, d_end) VALUES ${chunk.map(() => '(?, ?, ?, ?, ?, ?, ?)').join(', ')}`,
+      chunk.flatMap((row) => [cardId, row.path, row.rowKey, row.num, row.key, row.dStart, row.dEnd]),
     );
   }
   await tx.execute('INSERT INTO card_fts (card_id, name, designations, body) VALUES (?, ?, ?, ?)', [cardId, fts.name, fts.designations, fts.body]);

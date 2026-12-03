@@ -37,10 +37,10 @@ function keySpecs(item: LibraryItem): { label: string; value: string }[] {
   return specs.filter((s): s is [string, string] => s[1] !== null).map(([label, value]) => ({ label, value }));
 }
 
-export function GridView(props: { items: LibraryItem[] }) {
+export function GridView(props: { items: LibraryItem[]; viewKey: string }) {
   const types = useCardTypes().data ?? [];
   const labels = useChoiceLabels(['nations', 'roles_tank', 'roles_aircraft', 'roles_gun', 'roles_engine', 'roles_conflict']).data ?? {};
-  const { shown, more, sentinel } = useIncremental(props.items.length);
+  const { shown, more, sentinel } = useIncremental(props.items.length, props.viewKey);
   return (
     <>
       <ul className="grid-view">
