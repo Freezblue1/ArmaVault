@@ -156,47 +156,78 @@ function textEl(x: number, y: number, content: ResolvedLabel, color: AnnotationC
   const fill = content.broken ? ANNOTATION_COLORS.alert : ANNOTATION_COLORS[color];
   const halo = color === 'white' || color === 'signal' ? ANNOTATION_COLORS.gunmetal : ANNOTATION_COLORS.white;
   const title = content.broken ? `<title>${BROKEN_TOOLTIP}</title>` : '';
-  return `<text x="${n(x)}" y="${n(y)}" fill="${fill}" font-size="${n(px)}" font-family="Segoe UI, sans-serif" font-weight="600" `
+  return `<text${content.broken ? ' class="broken"' : ''} x=""${n(x)}" y="${n(y)}" fill="${fill}" font-size="${n(px)}" font-family="Segoe UI, sans-serif" font-weight="600" `
     + `stroke="${halo}" stroke-width="${n(px / 6)}" paint-order="stroke" stroke-linejoin="round">${esc(content.text)}${title}</text>`;
+}
+
+/** One shape as SVG markup in image pixels; `k` is `labelScale` of the image. */
+export function shapeSvg(s: AnnotationShape, resolved: Map<string, ResolvedLabel>, k: number): string {
+  const label = (t: LabelText): ResolvedLabel => (t.kind === 'free' ? { text: t.text, broken: false } : (resolved.get(s.id) ?? GONE));
+  const c = ANNOTATION_COLORS[s.color];
+  switch (s.type) {
+    case 'label':
+      return textEl(s.x, s.y, label(s.text), s.color, LABEL_PX[s.size] * k);
+    case 'arrow': {
+      const ang = Math.atan2(s.to.y - s.from.y, s.to.x - s.from.x);
+      const head = Math.max(10, s.width * 4);
+      const p = (a: number) => `${n(s.to.x - head * Math.cos(ang + a))},${n(s.to.y - head * Math.sin(ang + a))}`;
+      return `<line x1="${n(s.from.x)}" y1="${n(s.from.y)}" x2="${n(s.to.x)}" y2="${n(s.to.y)}" stroke="${c}" stroke-width="${s.width}" stroke-linecap="round"/>`
+        + `<polygon points="${n(s.to.x)},${n(s.to.y)} ${p(0.45)} ${p(-0.45)}" fill="${c}"/>`;
+    }
+    case 'zone': {
+      const style = `fill="${c}" fill-opacity="0.15" stroke="${c}" stroke-width="2"`;
+      let shape = '';
+      let at = { x: 0, y: 0 };
+      if (s.rect) {
+        shape = `<rect x="${n(s.rect.x)}" y="${n(s.rect.y)}" width="${n(s.rect.w)}" height="${n(s.rect.h)}" ${style}/>`;
+        at = { x: s.rect.x + 4 * k, y: s.rect.y - 6 * k };
+      } else if (s.points?.length) {
+        shape = `<polygon points="${s.points.map((p) => `${n(p.x)},${n(p.y)}`).join(' ')}" ${style}/>`;
+        at = { x: Math.min(...s.points.map((p) => p.x)), y: Math.min(...s.points.map((p) => p.y)) - 6 * k };
+      }
+      return shape + (s.label ? textEl(at.x, Math.max(LABEL_PX.medium * k, at.y), label(s.label), s.color, LABEL_PX.medium * k) : '');
+    }
+    case 'number': {
+      const r = 12 * k;
+      const ink = s.color === 'white' || s.color === 'signal' ? ANNOTATION_COLORS.gunmetal : ANNOTATION_COLORS.white;
+      return `<circle cx="${n(s.x)}" cy="${n(s.y)}" r="${n(r)}" fill="${c}" stroke="${ink}" stroke-width="${n(k * 1.5)}"/>`
+        + `<text x="${n(s.x)}" y="${n(s.y)}" fill="${ink}" font-size="${n(r * 1.2)}" font-family="Segoe UI, sans-serif" font-weight="700" `
+        + `text-anchor="middle" dominant-baseline="central">${s.n}</text>`;
+    }
+  }
 }
 
 /** The drawing as a standalone SVG in image pixels; linked labels use `resolved` (by shape id). */
 export function annotationSvg(shapes: AnnotationShape[], resolved: Map<string, ResolvedLabel>, w: number, h: number): string {
   const k = labelScale(w, h);
-  const label = (id: string, t: LabelText): ResolvedLabel => (t.kind === 'free' ? { text: t.text, broken: false } : (resolved.get(id) ?? GONE));
-  const parts = shapes.map((s) => {
-    const c = ANNOTATION_COLORS[s.color];
-    switch (s.type) {
-      case 'label':
-        return textEl(s.x, s.y, label(s.id, s.text), s.color, LABEL_PX[s.size] * k);
-      case 'arrow': {
-        const ang = Math.atan2(s.to.y - s.from.y, s.to.x - s.from.x);
-        const head = Math.max(10, s.width * 4);
-        const p = (a: number) => `${n(s.to.x - head * Math.cos(ang + a))},${n(s.to.y - head * Math.sin(ang + a))}`;
-        return `<line x1="${n(s.from.x)}" y1="${n(s.from.y)}" x2="${n(s.to.x)}" y2="${n(s.to.y)}" stroke="${c}" stroke-width="${s.width}" stroke-linecap="round"/>`
-          + `<polygon points="${n(s.to.x)},${n(s.to.y)} ${p(0.45)} ${p(-0.45)}" fill="${c}"/>`;
-      }
-      case 'zone': {
-        const style = `fill="${c}" fill-opacity="0.15" stroke="${c}" stroke-width="2"`;
-        let shape = '';
-        let at = { x: 0, y: 0 };
-        if (s.rect) {
-          shape = `<rect x="${n(s.rect.x)}" y="${n(s.rect.y)}" width="${n(s.rect.w)}" height="${n(s.rect.h)}" ${style}/>`;
-          at = { x: s.rect.x + 4 * k, y: s.rect.y - 6 * k };
-        } else if (s.points?.length) {
-          shape = `<polygon points="${s.points.map((p) => `${n(p.x)},${n(p.y)}`).join(' ')}" ${style}/>`;
-          at = { x: Math.min(...s.points.map((p) => p.x)), y: Math.min(...s.points.map((p) => p.y)) - 6 * k };
-        }
-        return shape + (s.label ? textEl(at.x, Math.max(LABEL_PX.medium * k, at.y), label(s.id, s.label), s.color, LABEL_PX.medium * k) : '');
-      }
-      case 'number': {
-        const r = 12 * k;
-        const ink = s.color === 'white' || s.color === 'signal' ? ANNOTATION_COLORS.gunmetal : ANNOTATION_COLORS.white;
-        return `<circle cx="${n(s.x)}" cy="${n(s.y)}" r="${n(r)}" fill="${c}" stroke="${ink}" stroke-width="${n(k * 1.5)}"/>`
-          + `<text x="${n(s.x)}" y="${n(s.y)}" fill="${ink}" font-size="${n(r * 1.2)}" font-family="Segoe UI, sans-serif" font-weight="700" `
-          + `text-anchor="middle" dominant-baseline="central">${s.n}</text>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}">${shapes.map((s) => shapeSvg(s, resolved, k)).join('')}</svg>`;
+}
+
+/** Every linked label of a drawing resolved against the card as it is now. */
+export function resolveShapes(type: CardType, data: CardData, shapes: AnnotationShape[], ctx: LabelContext): Map<string, ResolvedLabel> {
+  const out = new Map<string, ResolvedLabel>();
+  for (const s of shapes) {
+    const t = s.type === 'label' ? s.text : s.type === 'zone' ? s.label : undefined;
+    if (t?.kind === 'linked') out.set(s.id, resolveLabel(type, data, t, ctx));
+  }
+  return out;
+}
+
+/** The choice lists and referenced cards a label context needs to name this card's values. */
+export function labelNeeds(type: CardType, data: CardData): { lists: string[]; refs: string[] } {
+  const lists = new Set<string>();
+  const refs = new Set<string>();
+  const walk = (cols: ColumnDef[], values: Record<string, unknown>) => {
+    for (const col of cols) {
+      const fv = values[col.key];
+      if (col.kind === 'choice') lists.add(choiceList(type, col));
+      else if (col.kind === 'reference' && isFieldValue(fv)) {
+        for (const id of Array.isArray(fv.v) ? fv.v : [fv.v]) if (typeof id === 'string') refs.add(id);
+      } else if (col.kind === 'rows' && isRowsConfig(col.config) && isFieldValue(fv) && Array.isArray(fv.v)) {
+        for (const r of fv.v as Row[]) walk(col.config.columns, r);
       }
     }
-  });
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}">${parts.join('')}</svg>`;
+  };
+  walk(type.groups.flatMap((g) => g.fields), data);
+  return { lists: [...lists].sort(), refs: [...refs].sort() };
 }

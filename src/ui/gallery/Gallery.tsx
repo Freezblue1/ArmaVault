@@ -1,9 +1,14 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { annotationSvg } from '../../core/annotation/linked';
+import type { AnnotationShape } from '../../core/annotation/shapes';
 import type { CardImage } from '../../core/repo';
 import { invalidateCards } from '../queries';
 import { useRepos } from '../repo-context';
 import { useServices } from '../services';
+import { AnnotationEditor } from './AnnotationEditor';
+import { useResolved } from './label-context';
+import { useAnnotationShapes } from './useAnnotation';
 import { ACCEPTED_TYPES, useImport } from './useImport';
 import { Viewer } from './Viewer';
 
@@ -27,11 +32,24 @@ function dropTarget(order: CardImage[], dragged: string, x: number, els: Map<str
   return null;
 }
 
+const NO_SHAPES: AnnotationShape[] = [];
+
+/** The drawing over an annotated thumbnail (an SVG overlay, not a re-rendered file). */
+function ThumbAnnotation(props: { cardId: string; image: CardImage }) {
+  const shapes = useAnnotationShapes(props.image.id).data ?? NO_SHAPES;
+  const resolved = useResolved(props.cardId, shapes);
+  if (!shapes.length) return null;
+  return (
+    <span className="thumb-annotation" data-testid="thumb-annotation" aria-hidden="true"
+      dangerouslySetInnerHTML={{ __html: annotationSvg(shapes, resolved, props.image.width, props.image.height) }} />
+  );
+}
+
 /**
  * The card's picture strip: add (file picker, drop, paste), reorder by dragging, open the viewer
- * (Phase 5 design §9). `annotate` renders the annotation editor for an image.
+ * and annotate (Phase 5 design §7.2, §9).
  */
-export function Gallery(props: { cardId: string; cardName: string; annotate?: (image: CardImage, close: () => void) => ReactNode }) {
+export function Gallery(props: { cardId: string; cardName: string }) {
   const repos = useRepos();
   const client = useQueryClient();
   const services = useServices();
@@ -158,6 +176,7 @@ export function Gallery(props: { cardId: string; cardName: string; annotate?: (i
                   }
                 }}>
                 <img src={img.thumb} alt={img.caption} draggable={false} loading="lazy" />
+                {img.annotated && <ThumbAnnotation cardId={props.cardId} image={img} />}
               </button>
               {img.isCover && <span className="gallery-badge cover" title="Cover image" aria-label="Cover image">★</span>}
               {img.annotated && <span className="gallery-badge annotated" title="Annotated" aria-label="Annotated">✎</span>}
@@ -190,11 +209,14 @@ export function Gallery(props: { cardId: string; cardName: string; annotate?: (i
           Drop images to add them to {props.cardName}
         </div>
       )}
-      {viewing !== null && images[viewing] && (
+      {viewing !== null && images[viewing] && !annotating && (
         <Viewer cardId={props.cardId} images={images} index={viewing} onIndex={setViewing} onClose={() => setViewing(null)}
           onAnnotate={(img) => setAnnotating(img)} />
       )}
-      {annotating && props.annotate?.(annotating, () => setAnnotating(null))}
+      {annotating && (
+        <AnnotationEditor cardId={props.cardId} cardName={props.cardName} image={annotating}
+          position={Math.max(0, images.findIndex((i) => i.id === annotating.id)) + 1} onClose={() => setAnnotating(null)} />
+      )}
     </section>
   );
 }
