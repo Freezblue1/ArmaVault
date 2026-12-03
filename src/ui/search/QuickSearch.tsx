@@ -58,9 +58,9 @@ export function QuickSearch() {
     setOpen(false);
     setText('');
   };
-  const openCard = (id: string) => {
+  const openCard = (r: { kind: 'card' | 'source'; id: string }) => {
     close();
-    void navigate(`/card/${id}`);
+    void navigate(r.kind === 'source' ? `/sources/${r.id}` : `/card/${r.id}`);
   };
   const showAll = () => {
     const query = text.trim();
@@ -96,7 +96,7 @@ export function QuickSearch() {
             } else if (e.key === 'Enter') {
               e.preventDefault();
               const r = results[active];
-              if (r) openCard(r.id);
+              if (r) openCard(r);
               else if (text.trim()) showAll();
             }
           }}
@@ -104,10 +104,11 @@ export function QuickSearch() {
         <ul id="quick-results" className="quick-results" role="listbox">
           {results.map((r, i) => (
             <li key={r.id} role="option" aria-selected={i === active} data-testid={`quick-result-${r.id}`}
-              className="quick-result" onMouseEnter={() => setActive(i)} onMouseDown={(e) => e.preventDefault()} onClick={() => openCard(r.id)}>
+              className="quick-result" onMouseEnter={() => setActive(i)} onMouseDown={(e) => e.preventDefault()} onClick={() => openCard(r)}>
               <span className="quick-head">
-                <TypeIcon icon={types.find((t) => t.key === r.typeKey)?.icon ?? ''} />
+                {r.kind === 'card' && <TypeIcon icon={types.find((t) => t.key === r.typeKey)?.icon ?? ''} />}
                 <span className="quick-name">{r.name}</span>
+                {r.kind === 'source' && <span className="unit">Source</span>}
               </span>
               {r.snippet !== r.name && <span className="quick-snippet">{highlight(r.snippet)}</span>}
             </li>

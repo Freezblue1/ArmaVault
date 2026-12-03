@@ -128,6 +128,8 @@ export function useSetField(cardId: string) {
       client.setQueryData(qk.card(cardId), card);
       void client.invalidateQueries({ queryKey: qk.refs(cardId) });
       void client.invalidateQueries({ queryKey: ['cards', 'refs'] });
+      // Text citations live inside rich-text values: usage counts and cited-by may change.
+      void client.invalidateQueries({ queryKey: ['sources'] });
     },
   });
 }

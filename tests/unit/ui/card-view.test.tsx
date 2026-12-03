@@ -32,12 +32,12 @@ describe('card view', () => {
     const { repos } = await makeTestRepos();
     const a = await repos.cards.create({ typeKey: 'tank', name: 'Tiger I' });
     const first = await renderApp(`/card/${a.id}`, repos);
-    const head = within(await screen.findByTestId('section-history')).getByRole('button', { name: /history/i });
+    const head = within(await screen.findByTestId('section-history')).getByRole('button', { name: /^history/i });
     await first.user.click(head);
     expect(head).toHaveAttribute('aria-expanded', 'false');
     first.unmount();
     await renderApp(`/card/${a.id}`, repos);
-    const again = within(await screen.findByTestId('section-history')).getByRole('button', { name: /history/i });
+    const again = within(await screen.findByTestId('section-history')).getByRole('button', { name: /^history/i });
     expect(again).toHaveAttribute('aria-expanded', 'false');
   });
 

@@ -46,18 +46,96 @@ export function mergeKeepingCites(prev: FieldValue | undefined, next: FieldValue
   return out;
 }
 
-function textCitations(node: unknown, out: string[]): void {
-  if (Array.isArray(node)) {
-    node.forEach((n) => textCitations(n, out));
-    return;
-  }
-  if (!isObject(node)) return;
-  if (Array.isArray(node.marks)) {
-    for (const m of node.marks) {
-      if (isObject(m) && m.type === 'citation' && isObject(m.attrs) && typeof m.attrs.sourceId === 'string') out.push(m.attrs.sourceId);
+const citationOf = (node: Record<string, unknown>): Citation | null => {
+  if (!Array.isArray(node.marks)) return null;
+  for (const m of node.marks) {
+    if (isObject(m) && m.type === 'citation' && isObject(m.attrs) && typeof m.attrs.sourceId === 'string' && m.attrs.sourceId) {
+      const a = m.attrs;
+      const c: Citation = { sourceId: a.sourceId as string };
+      if (typeof a.page === 'string' && a.page) c.page = a.page;
+      if (typeof a.timestamp === 'string' && a.timestamp) c.timestamp = a.timestamp;
+      if (typeof a.note === 'string' && a.note) c.note = a.note;
+      return c;
     }
   }
-  if (Array.isArray(node.content)) textCitations(node.content, out);
+  return null;
+};
+
+/** Same source and details: adjacent text carrying equal citations is one citation. */
+export const sameCitation = (a: Citation | null, b: Citation | null) =>
+  a !== null && b !== null && a.sourceId === b.sourceId && a.page === b.page && a.timestamp === b.timestamp && a.note === b.note;
+
+/**
+ * Citation marks in a rich-text document, in reading order. Neighbouring text nodes with the same
+ * citation (e.g. part bold) count once.
+ */
+export function textCitationRuns(doc: unknown): Citation[] {
+  const out: Citation[] = [];
+  const walk = (node: unknown) => {
+    if (!isObject(node) || !Array.isArray(node.content)) return;
+    let prev: Citation | null = null;
+    for (const child of node.content) {
+      if (isObject(child) && child.type === 'text') {
+        const c = citationOf(child);
+        if (c && !sameCitation(prev, c)) out.push(c);
+        prev = c;
+      } else {
+        prev = null;
+        walk(child);
+      }
+    }
+  };
+  walk(doc);
+  return out;
+}
+
+/** Key of a citable spot, used to number markers: a field, a cell, or a rich-text field's marks. */
+export function citeKey(at: CitePath): string {
+  return at.rowPath ? `c:${at.field}|${at.rowPath}|${at.column ?? ''}` : `f:${at.field}`;
+}
+export const textCiteKey = (field: string) => `t:${field}`;
+
+/**
+ * Marker numbers for a card, in reading order (groups, fields, then table rows and their cells,
+ * sub-tables under their row, then text citations): the first number used at each spot.
+ */
+export function citationNumbers(type: CardType, data: CardData): Map<string, number> {
+  const out = new Map<string, number>();
+  let next = 1;
+  const take = (key: string, count: number) => {
+    if (count > 0 && !out.has(key)) out.set(key, next);
+    next += count;
+  };
+  const rows = (field: string, cols: ColumnDef[], fv: unknown, prefix: string) => {
+    if (!isFieldValue(fv) || !Array.isArray(fv.v)) return;
+    for (const r of fv.v) {
+      if (!isObject(r) || typeof r._id !== 'string') continue;
+      const rowPath = `${prefix}${r._id}`;
+      for (const col of cols) {
+        const cell = r[col.key];
+        if (col.kind !== 'rows' && isFieldValue(cell)) take(citeKey({ field, rowPath, column: col.key }), cell.cites?.length ?? 0);
+      }
+      for (const col of cols) {
+        if (col.kind === 'rows' && isRowsConfig(col.config)) rows(field, col.config.columns, r[col.key], `${rowPath}/${col.key}:`);
+      }
+    }
+  };
+  for (const g of type.groups) {
+    for (const f of g.fields) {
+      if (f.hidden) continue;
+      const fv = data[f.key];
+      if (isFieldValue(fv)) {
+        take(citeKey({ field: f.key }), fv.cites?.length ?? 0);
+        if (f.kind === 'rows' && isRowsConfig(f.config)) rows(f.key, f.config.columns, fv, '');
+      }
+      if (f.kind === 'rich_text') {
+        // Always set, so the first citation added to the text is numbered in place.
+        out.set(textCiteKey(f.key), next);
+        next += isFieldValue(fv) ? textCitationRuns(fv.v).length : 0;
+      }
+    }
+  }
+  return out;
 }
 
 /** Every citation in a card's data: field and cell `cites`, and citation marks in rich text. */
@@ -70,9 +148,7 @@ export function collectCitations(type: CardType, data: CardData): CitationEntry[
       const path = prefix ? `${prefix}.${col.key}` : col.key;
       for (const c of fv.cites ?? []) if (typeof c?.sourceId === 'string') out.push({ path, rowKey, sourceId: c.sourceId, location: 'field' });
       if (col.kind === 'rich_text') {
-        const ids: string[] = [];
-        textCitations(fv.v, ids);
-        for (const sourceId of ids) out.push({ path, rowKey, sourceId, location: 'text' });
+        for (const c of textCitationRuns(fv.v)) out.push({ path, rowKey, sourceId: c.sourceId, location: 'text' });
       } else if (col.kind === 'rows' && isRowsConfig(col.config) && Array.isArray(fv.v)) {
         for (const r of fv.v) {
           if (!isObject(r) || typeof r._id !== 'string') continue;

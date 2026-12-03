@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { collectCitations, mergeKeepingCites } from '../../../src/core/citations/cites';
+import { citationNumbers, collectCitations, mergeKeepingCites, textCiteKey, textCitationRuns } from '../../../src/core/citations/cites';
 import { makeTestRepos } from '../../helpers/test-db';
 
 const c1 = { sourceId: 's1', page: '12' };
@@ -68,5 +68,32 @@ describe('collectCitations', () => {
     expect(collectCitations(gun, {
       ammunition: { v: [{ _id: 'a1', penetration: { v: [{ _id: 'p1', penetration: { v: 132, cites: [c2] } }] } }] },
     })).toEqual([{ path: 'ammunition.penetration.penetration', rowKey: 'ammunition:a1/penetration:p1', sourceId: 's2', location: 'field' }]);
+  });
+});
+
+describe('marker numbers', () => {
+  it('numbers citations in reading order: fields, rows and cells, then text', async () => {
+    const { repos } = await makeTestRepos();
+    const tank = await repos.cardTypes.get('tank');
+    const mark = (sourceId: string) => [{ type: 'citation', attrs: { sourceId } }];
+    const history = { type: 'doc', content: [{ type: 'paragraph', content: [
+      { type: 'text', text: 'Built ', marks: mark('s1') },
+      { type: 'text', text: 'at Kassel', marks: [...mark('s1'), { type: 'bold' }] }, // same citation: one run
+      { type: 'text', text: ' and ' },
+      { type: 'text', text: 'Henschel', marks: mark('s2') },
+    ] }] };
+    const data = {
+      history: { v: history },
+      combat_weight: { v: 57, cites: [c1, c2] },
+      armor: { v: [{ _id: 'r1', zone: { v: 'x' }, thickness: { v: 80, cites: [c1] } }, { _id: 'r2', thickness: { v: 30, cites: [c2] } }] },
+    };
+    const n = citationNumbers(tank, data);
+    // History comes first on the card (its group precedes the tank groups).
+    expect(n.get(textCiteKey('history'))).toBe(1);
+    expect(n.get('c:armor|r1|thickness')).toBe(3);
+    expect(n.get('c:armor|r2|thickness')).toBe(4);
+    expect(n.get('f:combat_weight')).toBe(5);
+    expect(textCitationRuns(history)).toEqual([{ sourceId: 's1' }, { sourceId: 's2' }]);
+    expect(collectCitations(tank, data).filter((c) => c.location === 'text')).toHaveLength(2);
   });
 });

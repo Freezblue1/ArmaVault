@@ -1,6 +1,8 @@
 import { Fragment, useRef, useState } from 'react';
 import type { FieldValue, Row, RowsConfig } from '../../core/domain/types';
 import { defaultIdGen } from '../../core/ids';
+import { mergeKeepingCites } from '../../core/citations/cites';
+import { FieldCites } from '../citations/citations';
 import { FieldEditor } from './FieldEditor';
 import { errorMessage, type FieldEditorProps } from './types';
 import { useOptimisticValue } from './useOptimisticValue';
@@ -24,6 +26,8 @@ export function RowsField(p: FieldEditorProps) {
   const [error, setError] = useState<string | null>(null);
   const rows = [...saved, ...drafts.filter((d) => !saved.some((s) => s._id === d._id))];
   const nestedCols = cfg.columns.filter((c) => c.kind === 'rows');
+  const citeField = p.citeBase?.field ?? p.def.key;
+  const rowPrefix = p.citeBase?.rowPrefix ?? '';
 
   const setDrafts = (next: Row[]) => {
     draftsRef.current = next;
@@ -50,8 +54,10 @@ export function RowsField(p: FieldEditorProps) {
       const next = all.map((r) => {
         if (r._id !== rowId) return r;
         const copy: Row = { ...r };
-        if (v === undefined) delete copy[colKey];
-        else copy[colKey] = v;
+        // Shown at once as it will be stored: the cell keeps its citations (Phase 5 design §8).
+        const merged = mergeKeepingCites(r[colKey] as FieldValue | undefined, v);
+        if (merged === undefined) delete copy[colKey];
+        else copy[colKey] = merged;
         return copy;
       });
       // Keep unsaved rows locally until the stored value includes them, so they never blink out.
@@ -120,6 +126,10 @@ export function RowsField(p: FieldEditorProps) {
                             idBase={cellId}
                             compact
                           />
+                          {col.kind !== 'computed' && i < saved.length && (
+                            <FieldCites cardId={p.card.id} at={{ field: citeField, rowPath: `${rowPrefix}${row._id}`, column: col.key }}
+                              cites={cell?.cites} label={col.label} idBase={cellId} />
+                          )}
                         </td>
                       );
                     })}
@@ -146,6 +156,7 @@ export function RowsField(p: FieldEditorProps) {
                             card={p.card}
                             unitSystem={p.unitSystem}
                             idBase={`${id}-${i}-${col.key}`}
+                            citeBase={{ field: citeField, rowPrefix: `${rowPrefix}${row._id}/${col.key}:` }}
                           />
                         </td>
                       </tr>

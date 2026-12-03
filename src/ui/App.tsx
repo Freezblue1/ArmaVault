@@ -12,6 +12,7 @@ import { SettingsView } from './settings/SettingsView';
 import { LineagePage } from './lineage/LineagePage';
 import { GraphPage } from './graph/GraphPage';
 import { TimelinePage } from './timeline/TimelinePage';
+import { SourcePage, SourcesPage } from './citations/SourcesPage';
 import { QuickSearch } from './search/QuickSearch';
 
 export function AppProviders(props: { repos: Repositories; children: ReactNode }) {
@@ -57,6 +58,8 @@ export function AppRoutes() {
         <Route path="graph" element={<GraphPage />} />
         <Route path="graph/:layoutId" element={<GraphPage />} />
         <Route path="timeline" element={<TimelinePage />} />
+        <Route path="sources" element={<SourcesPage />} />
+        <Route path="sources/:id" element={<SourcePage />} />
       </Route>
     </Routes>
   );

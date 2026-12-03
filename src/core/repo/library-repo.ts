@@ -16,7 +16,11 @@ export type IndexedPath = {
   targetTypes?: string[];
 };
 
-export type QuickResult = { id: string; name: string; typeKey: string; snippet: string };
+/** A quick-search hit: a card (`typeKey` = card type) or a source (`typeKey` = source kind). */
+export type QuickResult = { kind: 'card' | 'source'; id: string; name: string; typeKey: string; snippet: string };
+
+/** Sources shown after the cards in quick search. */
+const QUICK_SOURCES = 3;
 
 const marks = (n: number) => Array.from({ length: n }, () => '?').join(', ');
 
@@ -128,7 +132,7 @@ export class LibraryRepo {
           LIMIT ?`,
         [expr, limit],
       );
-      out.push(...rows.map((r) => ({ id: r.id, name: r.name, typeKey: r.type_key, snippet: r.snippet })));
+      out.push(...rows.map((r) => ({ kind: 'card' as const, id: r.id, name: r.name, typeKey: r.type_key, snippet: r.snippet })));
     }
     const fold = foldText(text);
     if (fold && out.length < limit) {
@@ -139,8 +143,15 @@ export class LibraryRepo {
       );
       for (const r of like) {
         if (out.length >= limit) break;
-        if (!out.some((o) => o.id === r.id)) out.push({ id: r.id, name: r.name, typeKey: r.type_key, snippet: r.name });
+        if (!out.some((o) => o.id === r.id)) out.push({ kind: 'card', id: r.id, name: r.name, typeKey: r.type_key, snippet: r.name });
       }
+    }
+    if (fold) {
+      const sources = await this.db.query<{ id: string; title: string; author: string | null; kind: string }>(
+        `SELECT id, title, author, kind FROM source WHERE deleted_at IS NULL AND fold LIKE ? ESCAPE '\\' ORDER BY lower(title) LIMIT ?`,
+        [`%${fold.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`, QUICK_SOURCES],
+      );
+      out.push(...sources.map((s) => ({ kind: 'source' as const, id: s.id, name: s.title, typeKey: s.kind, snippet: s.author ?? s.title })));
     }
     return out;
   }

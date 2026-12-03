@@ -361,3 +361,28 @@ kbd { font: inherit; font-size: 0.75rem; padding: 0 0.3rem; border: 1px solid va
 .timeline-bar.approx-start.approx-end .timeline-bar-fill { background-image: linear-gradient(to right, rgba(247, 248, 245, 0.75), transparent 24px), linear-gradient(to left, rgba(247, 248, 245, 0.75), transparent 24px); }
 .timeline-bar.prototype .timeline-bar-fill { background-color: transparent; background-image: repeating-linear-gradient(135deg, var(--graphite) 0 4px, transparent 4px 8px); border: 1px solid var(--graphite); }
 .timeline-zoom { display: inline-flex; gap: 0.25rem; }
+
+/* ---- Phase 5: citations and sources ---- */
+.field-cites { display: inline-flex; align-items: center; gap: 0.25rem; margin-left: 0.25rem; vertical-align: top; }
+.cite-button { font-size: var(--step--1); padding: 0.1rem 0.4rem; opacity: 0; transition: opacity 120ms; }
+.field-row:hover .cite-button, .rows-table td:hover .cite-button, .cite-button:focus-visible, .cite-button[aria-expanded="true"] { opacity: 1; }
+@media (hover: none) { .cite-button { opacity: 1; } }
+.cite-markers { display: inline-flex; gap: 0.15rem; }
+.cite-marker-wrap { line-height: 0; }
+.cite-marker { font-size: 0.72em; font-weight: 700; color: var(--olive); text-decoration: none; padding: 0 0.1rem; cursor: pointer; }
+.cite-marker:hover { text-decoration: underline; }
+sup.cite-marker { user-select: none; }
+.cite-mark { text-decoration: underline dotted var(--olive); text-underline-offset: 3px; }
+.cite-popover { min-width: 22rem; max-height: 30rem; right: 0; left: auto; }
+.rich .cite-popover { left: 0; right: auto; }
+.cite-list { margin: 0 0 0.5rem; padding-left: 1.25rem; display: flex; flex-direction: column; gap: 0.25rem; }
+.cite-list li { display: flex; align-items: center; gap: 0.25rem; }
+.cite-list li.editing { background: var(--plate-sunk); }
+.cite-line-text { flex: 1; font-size: var(--step--1); }
+.source-picker, .source-new-form, .cite-details { display: flex; flex-direction: column; gap: 0.375rem; margin-top: 0.5rem; }
+.source-options { list-style: none; margin: 0; padding: 0; max-height: 10rem; overflow: auto; }
+.source-option { width: 100%; text-align: left; justify-content: flex-start; }
+.source-picked { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-top: 0.5rem; }
+.sources-table { width: 100%; }
+.cited-by li { padding: 0.2rem 0; }
+.section-head.static { cursor: default; }

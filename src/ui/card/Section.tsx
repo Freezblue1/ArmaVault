@@ -1,6 +1,7 @@
 import type { Card, FieldDef, FieldGroup, FieldValue, UnitSystem } from '../../core/domain/types';
 import { FieldEditor } from '../fields/FieldEditor';
 import { computedValue } from '../fields/ComputedField';
+import { FieldCites } from '../citations/citations';
 
 export function isFieldEmpty(f: FieldDef, card: Card): boolean {
   if (f.kind === 'computed') return computedValue(f, card.data) === null;
@@ -56,6 +57,9 @@ export function Section(props: {
                     unitSystem={props.unitSystem}
                     idBase={f.key}
                   />
+                  {f.kind !== 'computed' && (
+                    <FieldCites cardId={card.id} at={{ field: f.key }} cites={card.data[f.key]?.cites} label={f.label} idBase={f.key} />
+                  )}
                 </div>
               </div>
             );

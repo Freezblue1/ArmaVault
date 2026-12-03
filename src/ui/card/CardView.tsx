@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router';
 import { useInlineEdit, type Parsed } from '../fields/useInlineEdit';
 import { RelatedPanel } from './RelatedPanel';
@@ -10,6 +10,8 @@ import { TypeIcon } from '../icons';
 import { invalidateCards, qk, useCard, useCardType, useChoices, useSetField, useUnitSystem } from '../queries';
 import { useRepos } from '../repo-context';
 import { Section } from './Section';
+import { citationNumbers } from '../../core/citations/cites';
+import { CiteNumbers } from '../citations/citations';
 
 function useCollapsed(typeKey: string) {
   const storageKey = `armory.sections.${typeKey}`;
@@ -136,8 +138,10 @@ function CardBody(props: { card: Card; type: CardType }) {
   const [hideEmpty, setHideEmpty] = useState(false);
   const cardNations = (card.data.nations?.v as string[] | undefined) ?? [];
   const nickname = typeof card.data.nickname?.v === 'string' ? card.data.nickname.v : null;
+  const citeNumbers = useMemo(() => citationNumbers(type, card.data), [type, card.data]);
 
   return (
+    <CiteNumbers.Provider value={citeNumbers}>
     <div className="card-layout">
       <article className="card-view" aria-label={card.name}>
         <header className="card-header">
@@ -180,6 +184,7 @@ function CardBody(props: { card: Card; type: CardType }) {
       </article>
       <RelatedPanel cardId={card.id} cardName={card.name} />
     </div>
+    </CiteNumbers.Provider>
   );
 }
 

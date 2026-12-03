@@ -67,6 +67,7 @@ export function Sidebar() {
         <NavLink to="/lineage" className="nav-link" data-testid="nav-lineage">Lineage</NavLink>
         <NavLink to="/graph" className="nav-link" data-testid="nav-graph">Graph</NavLink>
         <NavLink to="/timeline" className="nav-link" data-testid="nav-timeline">Timeline</NavLink>
+        <NavLink to="/sources" className="nav-link" data-testid="nav-sources">Sources</NavLink>
 
         <section aria-label="Collections">
           <h2 className="sidebar-heading">Collections</h2>
