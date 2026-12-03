@@ -1,6 +1,6 @@
 import type { SqlDriver, SqlValue } from '../db/driver';
 import {
-  isRowsConfig, type Card, type CardCategory, type CardData, type CardSummary, type CardType, type ColumnDef,
+  isRowsConfig, type Card, type CardCategory, type CardCover, type CoverLookup, type CardData, type CardSummary, type CardType, type ColumnDef,
   type Citation, type FieldValue, type Row,
 } from '../domain/types';
 import { mergeKeepingCites, type CitePath } from '../citations/cites';
@@ -65,6 +65,7 @@ export class CardRepo {
     private readonly types: CardTypeRepo,
     private readonly ids: IdGen,
     private readonly clock: Clock,
+    private readonly covers: CoverLookup = () => Promise.resolve(new Map<string, CardCover>()),
   ) {}
 
   private defaultName(type: CardType): string {
@@ -110,7 +111,10 @@ export class CardRepo {
     const [row] = await this.db.query<CardRow>(
       `${CARD_SELECT} WHERE c.id = ?${opts.includeDeleted ? '' : ' AND c.deleted_at IS NULL'}`, [id],
     );
-    return row ? toCard(row) : null;
+    if (!row) return null;
+    const card = toCard(row);
+    card.cover = (await this.covers([id])).get(id) ?? null;
+    return card;
   }
 
   private async requireLive(id: string): Promise<Card> {

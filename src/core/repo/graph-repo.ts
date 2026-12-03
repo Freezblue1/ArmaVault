@@ -1,11 +1,14 @@
 import type { RelationCategory } from '../builtin/relation-types';
 import type { SqlDriver, SqlValue } from '../db/driver';
+import type { CardCover, CoverLookup } from '../domain/types';
 import type { Clock, IdGen } from '../ids';
 import { PART_PATHS, serviceYears } from './relation-repo';
 
 /** Which kinds of line a graph shows (Phase 4 design §5). */
 export type GraphShow = { categories: RelationCategory[]; sharedParts: boolean; links: boolean };
-export type GraphNode = { cardId: string; name: string; typeKey: string; years: string; x: number; y: number; pinned: boolean };
+export type GraphNode = {
+  cardId: string; name: string; typeKey: string; years: string; x: number; y: number; pinned: boolean; cover: CardCover | null;
+};
 export type GraphEdge = {
   id: string;
   source: string;
@@ -50,7 +53,12 @@ function cleanName(name: string): string {
 }
 
 export class GraphRepo {
-  constructor(protected readonly db: SqlDriver, protected readonly ids: IdGen, protected readonly clock: Clock) {}
+  constructor(
+    protected readonly db: SqlDriver,
+    protected readonly ids: IdGen,
+    protected readonly clock: Clock,
+    protected readonly covers: CoverLookup = () => Promise.resolve(new Map<string, CardCover>()),
+  ) {}
 
   async list(): Promise<{ id: string; name: string; nodeCount: number }[]> {
     const rows = await this.db.query<{ id: string; name: string; n: number }>(
@@ -80,11 +88,12 @@ export class GraphRepo {
         ORDER BY c.name_fold`,
       [id],
     );
+    const covers = await this.covers(rows.map((r) => r.card_id));
     return {
       id: l.id, name: l.name, show: parseShow(l.show),
       nodes: rows.map((r) => ({
         cardId: r.card_id, name: r.name, typeKey: r.type_key, years: serviceYears(r.entry, r.retired),
-        x: r.x, y: r.y, pinned: r.pinned === 1,
+        x: r.x, y: r.y, pinned: r.pinned === 1, cover: covers.get(r.card_id) ?? null,
       })),
     };
   }
@@ -104,7 +113,8 @@ export class GraphRepo {
       )));
     }
     rows.sort((x, y) => (x.fold < y.fold ? -1 : x.fold > y.fold ? 1 : 0));
-    return rows.map((r) => ({ cardId: r.id, name: r.name, typeKey: r.type_key, years: serviceYears(r.entry, r.retired) }));
+    const covers = await this.covers(rows.map((r) => r.id));
+    return rows.map((r) => ({ cardId: r.id, name: r.name, typeKey: r.type_key, years: serviceYears(r.entry, r.retired), cover: covers.get(r.id) ?? null }));
   }
 
   async create(name: string, from?: { show: GraphShow; nodes: NodePlacement[] }): Promise<string> {

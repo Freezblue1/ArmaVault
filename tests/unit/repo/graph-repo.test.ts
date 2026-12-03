@@ -23,8 +23,8 @@ describe('graph layouts', () => {
     const g = await repos.graph.get(id);
     expect(g).toMatchObject({ id, name: 'Eastern Front', show: show({ links: true }) });
     expect(g!.nodes).toEqual(expect.arrayContaining([
-      { cardId: tiger.id, name: 'Tiger I', typeKey: 'tank', years: '1942–1945', x: 10, y: 20, pinned: true },
-      { cardId: panther.id, name: 'Panther', typeKey: 'tank', years: '1943–', x: 300, y: 40, pinned: false },
+      { cardId: tiger.id, name: 'Tiger I', typeKey: 'tank', years: '1942–1945', x: 10, y: 20, pinned: true, cover: null },
+      { cardId: panther.id, name: 'Panther', typeKey: 'tank', years: '1943–', x: 300, y: 40, pinned: false, cover: null },
     ]));
     expect(g!.nodes).toHaveLength(2);
   });
@@ -176,8 +176,8 @@ describe('graph card details', () => {
     const c = await repos.cards.create({ typeKey: 'tank', name: 'C' });
     await repos.cards.softDelete(c.id);
     expect(await repos.graph.describe([b.id, a.id, c.id])).toEqual([
-      { cardId: a.id, name: 'A', typeKey: 'tank', years: '1940' },
-      { cardId: b.id, name: 'B', typeKey: 'aircraft', years: '' },
+      { cardId: a.id, name: 'A', typeKey: 'tank', years: '1940', cover: null },
+      { cardId: b.id, name: 'B', typeKey: 'aircraft', years: '', cover: null },
     ]);
     expect(await repos.graph.describe([])).toEqual([]);
   });

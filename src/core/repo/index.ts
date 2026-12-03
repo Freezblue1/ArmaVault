@@ -12,6 +12,8 @@ import { RelationRepo } from './relation-repo';
 import { GraphRepo } from './graph-repo';
 import { TimelineRepo } from './timeline-repo';
 import { SourceRepo } from './source-repo';
+import { MediaRepo } from './media-repo';
+import { NO_MEDIA, type MediaStore } from '../media/store';
 
 export { CardRepo, fieldPathLabel, type ListCardsOptions, type RefLink } from './card-repo';
 export { CardTypeRepo } from './card-type-repo';
@@ -22,6 +24,9 @@ export { CollectionRepo, type Collection } from './collection-repo';
 export { SmartCollectionRepo, type SmartCollection } from './smart-repo';
 export { RelationRepo, type RelationType, type RelationView } from './relation-repo';
 export { GraphRepo, DEFAULT_GRAPH_SHOW, GRAPH_DROP_LIMIT, type GraphShow, type GraphNode, type GraphEdge, type GraphLayout, type NodePlacement, type CardBrief } from './graph-repo';
+export { MediaRepo, MediaError, PURGE_AFTER_MS, type CardImage, type ImagePatch } from './media-repo';
+export { NO_MEDIA, mediaRelPath, MEDIA_ERRORS, MAX_MEDIA_BYTES, type MediaStore, type MediaInfo, type MediaSize, type MediaExt } from '../media/store';
+export type { AnnotationShape, LabelText, AnnotationColor, StrokeWidth, LabelSize, Point } from '../annotation/shapes';
 export { SourceRepo, SOURCE_KINDS, type Source, type SourceInput, type SourceKind, type CitedBy } from './source-repo';
 export { mergeKeepingCites, collectCitations, type CitePath, type CitationEntry } from '../citations/cites';
 export { TimelineRepo, TIMELINE_LIMIT, NOT_SET_KEY, type TimelineBar, type TimelineBand, type TimelineGroup, type TimelineGroupBy, type TimelineData } from './timeline-repo';
@@ -39,26 +44,30 @@ export interface Repositories {
   graph: GraphRepo;
   timeline: TimelineRepo;
   sources: SourceRepo;
+  media: MediaRepo;
 }
 
-export function createRepositories(db: SqlDriver, opts: { ids?: IdGen; clock?: Clock } = {}): Repositories {
+export function createRepositories(db: SqlDriver, opts: { ids?: IdGen; clock?: Clock; media?: MediaStore } = {}): Repositories {
   const ids = opts.ids ?? defaultIdGen;
   const clock = opts.clock ?? defaultClock;
+  const media = new MediaRepo(db, opts.media ?? NO_MEDIA, ids, clock);
+  const covers = (cardIds: string[]) => media.covers(cardIds);
   const cardTypes = new CardTypeRepo(db);
-  const library = new LibraryRepo(db, cardTypes);
+  const library = new LibraryRepo(db, cardTypes, covers);
   const repos: Repositories = {
     cardTypes,
     choices: new ChoiceRepo(db, ids, clock),
-    cards: new CardRepo(db, cardTypes, ids, clock),
+    cards: new CardRepo(db, cardTypes, ids, clock, covers),
     library,
     tags: new TagRepo(db, ids, clock),
     collections: new CollectionRepo(db, ids, clock),
     smart: new SmartCollectionRepo(db, ids, clock),
     maintenance: new MaintenanceRepo(db, cardTypes, () => repos),
     relations: new RelationRepo(db, ids, clock),
-    graph: new GraphRepo(db, ids, clock),
+    graph: new GraphRepo(db, ids, clock, covers),
     timeline: new TimelineRepo(db, library, clock),
     sources: new SourceRepo(db, cardTypes, ids, clock),
+    media,
   };
   return repos;
 }

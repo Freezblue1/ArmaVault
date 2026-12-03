@@ -5,6 +5,11 @@ import { installBuiltins } from '../../src/core/builtin/install';
 import { defaultClock, defaultIdGen, type Clock } from '../../src/core/ids';
 import { createRepositories, type Repositories } from '../../src/core/repo';
 import type { SqlDriver } from '../../src/core/db/driver';
+import { randomUUID } from 'node:crypto';
+import { rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { NodeMediaStore } from '../../src/platform/node/node-media';
 
 /** In-memory database with the schema and built-in types installed. */
 export async function makeTestDb(): Promise<SqlDriver> {
@@ -24,7 +29,19 @@ export function manualClock(start = '2026-01-01T00:00:00.000Z'): Clock & { advan
   return clock;
 }
 
-export async function makeTestRepos(opts: { clock?: Clock } = {}): Promise<{ db: SqlDriver; repos: Repositories }> {
+/**
+ * Test database plus repositories. Images go to a temp media folder, created only when an image
+ * is first added; `cleanup` removes it.
+ */
+export async function makeTestRepos(opts: { clock?: Clock } = {}): Promise<{
+  db: SqlDriver; repos: Repositories; mediaDir: string; cleanup: () => void;
+}> {
   const db = await makeTestDb();
-  return { db, repos: createRepositories(db, opts.clock ? { clock: opts.clock } : {}) };
+  const mediaDir = join(tmpdir(), `armory-media-${randomUUID()}`);
+  const media = new NodeMediaStore(mediaDir);
+  return {
+    db, mediaDir,
+    repos: createRepositories(db, { media, ...(opts.clock ? { clock: opts.clock } : {}) }),
+    cleanup: () => rmSync(mediaDir, { recursive: true, force: true }),
+  };
 }

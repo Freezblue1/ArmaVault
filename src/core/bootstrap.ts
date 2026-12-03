@@ -3,12 +3,13 @@ import type { SqlDriver } from './db/driver';
 import { runMigrations, type Migration } from './db/migrate';
 import { MIGRATIONS } from './db/migrations';
 import type { FileSystem } from './fs';
+import type { MediaStore } from './media/store';
 import { defaultClock, defaultIdGen } from './ids';
 import { createRepositories, type Repositories } from './repo';
 import { runSnapshot } from './snapshot';
 import { INDEX_VERSION, INDEX_VERSION_SETTING, rebuildAll } from './search/index-store';
 
-export type Platform = { db: SqlDriver; fs: FileSystem; libraryDir: string };
+export type Platform = { db: SqlDriver; fs: FileSystem; libraryDir: string; media?: MediaStore };
 
 /**
  * Prepares the library folder, snapshots before any upgrade of an existing database, applies
@@ -30,7 +31,7 @@ export async function bootstrap(
     if (from > 0) await runSnapshot(db, fs, snapshotsDir, now, { force: `pre-migration-v${target}` });
   });
   await installBuiltins(db, defaultIdGen, defaultClock);
-  const repos = createRepositories(db);
+  const repos = createRepositories(db, platform.media ? { media: platform.media } : {});
   const [v] = await db.query<{ value: string }>('SELECT value FROM setting WHERE key = ?', [INDEX_VERSION_SETTING]);
   if (v?.value !== String(INDEX_VERSION)) {
     await rebuildAll(db, repos.cardTypes);
@@ -41,5 +42,7 @@ export async function bootstrap(
     );
   }
   await runSnapshot(db, fs, snapshotsDir, now);
+  // Unused image files go in the background; a failure only means they wait for the next start.
+  void repos.media.cleanup(now).catch(() => undefined);
   return repos;
 }

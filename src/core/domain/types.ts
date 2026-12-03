@@ -106,11 +106,18 @@ export type Card = {
   name: string;
   data: CardData;
   coverMediaId: string | null;
+  /** Thumbnail of the cover image; filled by CardRepo.get. */
+  cover?: CardCover | null;
   isSample: boolean;
   createdAt: string;
   updatedAt: string;
   deletedAt: string | null;
 };
+
+/** A card's cover picture, as an image URL. */
+export type CardCover = { thumb: string };
+/** Looks up cover thumbnails for cards (cards without one are left out). */
+export type CoverLookup = (cardIds: string[]) => Promise<Map<string, CardCover>>;
 
 export type CardSummary = Pick<Card, 'id' | 'typeKey' | 'name' | 'updatedAt' | 'deletedAt'>;
 

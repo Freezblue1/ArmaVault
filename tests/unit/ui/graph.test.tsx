@@ -201,7 +201,7 @@ describe('dragging on the canvas', () => {
 
 describe('canvas performance', () => {
   const noop = () => undefined;
-  const briefs = new Map([['a', { cardId: 'a', name: 'A', typeKey: 'tank', years: '' }], ['b', { cardId: 'b', name: 'B', typeKey: 'tank', years: '1940–' }]]);
+  const briefs = new Map([['a', { cardId: 'a', name: 'A', typeKey: 'tank', years: '', cover: null }], ['b', { cardId: 'b', name: 'B', typeKey: 'tank', years: '1940–', cover: null }]]);
 
   it('commits a drag to the canvas only once it ends', () => {
     const flow = [{ id: 'a', position: { x: 70, y: 80 }, data: {} }, { id: 'b', position: { x: 1, y: 2 }, data: {} }];

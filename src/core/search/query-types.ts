@@ -1,4 +1,4 @@
-import type { CardCategory } from '../domain/types';
+import type { CardCategory, CardCover } from '../domain/types';
 
 /** One filter. All conditions of a query AND together; values inside one condition OR together. */
 export type Condition =
@@ -29,4 +29,5 @@ export type LibraryItem = {
   name: string;
   isSample: boolean;
   values: Record<string, number | string | null>;
+  cover: CardCover | null;
 };

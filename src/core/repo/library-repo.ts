@@ -1,5 +1,7 @@
 import type { SqlDriver, SqlValue } from '../db/driver';
-import { isComputedConfig, isNumberConfig, isRowsConfig, type ChoiceConfig, type ColumnDef, type UnitSystem } from '../domain/types';
+import {
+  isComputedConfig, isNumberConfig, isRowsConfig, type CardCover, type ChoiceConfig, type ColumnDef, type CoverLookup, type UnitSystem,
+} from '../domain/types';
 import { foldText } from '../text';
 import { compileQuery, ftsMatchExpr } from '../search/compile';
 import type { Condition, LibraryItem, LibraryQuery } from '../search/query-types';
@@ -19,7 +21,11 @@ export type QuickResult = { id: string; name: string; typeKey: string; snippet: 
 const marks = (n: number) => Array.from({ length: n }, () => '?').join(', ');
 
 export class LibraryRepo {
-  constructor(private readonly db: SqlDriver, private readonly types: CardTypeRepo) {}
+  constructor(
+    private readonly db: SqlDriver,
+    private readonly types: CardTypeRepo,
+    private readonly covers: CoverLookup = () => Promise.resolve(new Map<string, CardCover>()),
+  ) {}
 
   /** The given conflict ids plus every conflict that is "part of" them, at any depth. */
   async conflictDescendants(ids: string[]): Promise<string[]> {
@@ -70,7 +76,10 @@ export class LibraryRepo {
       const [count] = await this.db.query<{ n: number }>(compiled.countSql, compiled.countParams);
       total = count?.n ?? 0;
     }
-    const items: LibraryItem[] = rows.map((r) => ({ id: r.id, typeKey: r.type_key, name: r.name, isSample: r.is_sample === 1, values: {} }));
+    const covers = rows.length ? await this.covers(rows.map((r) => r.id)) : new Map<string, CardCover>();
+    const items: LibraryItem[] = rows.map((r) => ({
+      id: r.id, typeKey: r.type_key, name: r.name, isSample: r.is_sample === 1, values: {}, cover: covers.get(r.id) ?? null,
+    }));
     if (items.length) await this.fillValues(items, valuePaths);
     return { total, items };
   }
