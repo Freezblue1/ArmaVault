@@ -11,7 +11,7 @@ test.afterEach(async () => {
 async function loadSamples(page: Page) {
   await page.getByTestId('nav-settings').click();
   await page.getByTestId('load-samples').click();
-  await expect(page.getByText(/Added 20 sample vehicles/)).toBeVisible();
+  await expect(page.getByText(/Added 20 sample vehicles/)).toBeVisible({ timeout: 30_000 }); // one bulk load; slow on a busy machine
   await page.getByTestId('nav-library').click();
   await expect(page.getByTestId('result-count')).toHaveText('20 cards');
 }

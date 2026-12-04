@@ -13,6 +13,7 @@ const CLOSE_GRACE: Duration = Duration::from_secs(3);
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
         .register_asynchronous_uri_scheme_protocol("media", media::serve)
         .manage(db::DbState(Mutex::new(None)))
         .on_window_event(|window, event| {
@@ -45,6 +46,7 @@ pub fn run() {
             media::media_remove,
             media::fs_write_bytes,
             media::export_path_override,
+            media::media_open,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Armory Codex");

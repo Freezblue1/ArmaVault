@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { formatFuzzy, parseFuzzy } from '../../core/domain/fuzzy-date';
 import type { CardImage, ImagePatch } from '../../core/repo';
@@ -8,23 +8,48 @@ import { invalidateSources, useSource } from '../citations/source-queries';
 import { pendingSaves } from '../pending-saves';
 import { invalidateCards } from '../queries';
 import { useRepos } from '../repo-context';
+import { ExternalLink } from '../ExternalLink';
 
-/** A text detail of the image, saved when it loses focus. */
+/**
+ * A text detail of the image, saved when it loses focus, when the viewer closes or moves to another
+ * image (unmount) and when pending saves are flushed (closing the app).
+ */
 function Detail(props: {
   label: string; testId: string; initial: string; onSave: (text: string) => Promise<void>; placeholder?: string;
 }) {
   const [text, setText] = useState(props.initial);
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => setText(props.initial), [props.initial]);
+  const latest = useRef<{ text: string; saved: string | null; onSave: (text: string) => Promise<void> }>(
+    { text: props.initial, saved: props.initial, onSave: props.onSave });
+  latest.current.text = text;
+  latest.current.onSave = props.onSave;
+  useEffect(() => {
+    setText(props.initial);
+    latest.current.saved = props.initial;
+  }, [props.initial]);
+
+  const commit = useCallback((report: boolean) => {
+    const l = latest.current;
+    if (l.text === l.saved) return;
+    const t = l.text;
+    l.saved = t;
+    void pendingSaves.track(l.onSave(t)).then(
+      () => report && setError(null),
+      (err: unknown) => {
+        l.saved = null; // not saved: try again on the next commit
+        if (report) setError(err instanceof Error ? err.message : String(err));
+      },
+    );
+  }, []);
+  useEffect(() => pendingSaves.onFlush(() => commit(true)), [commit]);
+  useEffect(() => () => commit(false), [commit]);
+
   return (
     <label className="viewer-field">
       <span className="field-row-label">{props.label}</span>
       <input className="input" data-testid={props.testId} value={text} placeholder={props.placeholder}
         onChange={(e) => setText(e.target.value)}
-        onBlur={() => {
-          if (text === props.initial) return;
-          props.onSave(text).then(() => setError(null), (err: unknown) => setError(err instanceof Error ? err.message : String(err)));
-        }}
+        onBlur={() => commit(true)}
         onKeyDown={(e) => {
           if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
         }} />
@@ -169,7 +194,7 @@ export function Viewer(props: {
             <button type="button" className="btn" data-testid="viewer-cover" disabled={image.isCover} onClick={() => void setCover()}>
               {image.isCover ? 'Cover image' : 'Set as cover'}
             </button>
-            <a className="btn btn-quiet" href={image.original} target="_blank" rel="noreferrer">Open original</a>
+            <ExternalLink className="btn btn-quiet" href={image.original} kind="media">Open original</ExternalLink>
             <button type="button" className="btn btn-quiet btn-danger" data-testid="viewer-remove" onClick={() => void remove()}>Remove</button>
           </div>
         </aside>

@@ -7,6 +7,7 @@ import { makeTempDir } from '../../helpers/tmp';
 import { MediaError } from '../../../src/core/repo/media-repo';
 import type { AnnotationShape } from '../../../src/core/annotation/shapes';
 import type { Repositories } from '../../../src/core/repo';
+import type { MediaStore } from '../../../src/core/media/store';
 
 const cleanups: (() => void)[] = [];
 afterEach(() => cleanups.splice(0).forEach((c) => c()));
@@ -184,5 +185,33 @@ describe('galleries', () => {
     expect((await repos.sources.citedBy(s.id)).map((x) => [x.label, x.location])).toEqual([['Image 1', 'image'], ['Turret', 'image']]);
     await repos.media.remove(b.id);
     expect(await repos.sources.usage(s.id)).toBe(1);
+  });
+
+  it('imports several pictures at once, while cleanup waits for them to finish', async () => {
+    const { repos, card } = await setup();
+    const store = (repos.media as unknown as { store: MediaStore }).store;
+    const real = store.importBytes.bind(store);
+    let started = 0;
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    store.importBytes = async (bytes, hint) => {
+      started++;
+      await gate;
+      return real(bytes, hint);
+    };
+    const a = repos.media.add(card.id, { bytes: pngBytes(10, 10, { seed: 21 }) });
+    const b = repos.media.add(card.id, { bytes: pngBytes(10, 10, { seed: 22 }) });
+    let cleaned = false;
+    const c = repos.media.cleanup().then(() => (cleaned = true));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(started).toBe(2); // both decoding at the same time
+    expect(cleaned).toBe(false);
+    release();
+    await Promise.all([a, b, c]);
+    expect(await repos.media.forCard(card.id)).toHaveLength(2);
+    // Same picture twice at once: one is added, the other refused.
+    const twice = await Promise.allSettled([1, 2].map(() => repos.media.add(card.id, { bytes: pngBytes(12, 12, { seed: 23 }) })));
+    expect(twice.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected']);
+    expect(await repos.media.forCard(card.id)).toHaveLength(3);
   });
 });

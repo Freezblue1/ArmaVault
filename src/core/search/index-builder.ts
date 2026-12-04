@@ -73,6 +73,7 @@ export function buildIndexRows(
         break;
       }
       case 'date': {
+        if (!isObject(fv.v)) break; // a cleared date kept for its citations
         const { start, end } = fuzzyBounds(fv.v as FuzzyDate);
         index.push(row(path, rowKey, { dStart: start, dEnd: end }));
         break;

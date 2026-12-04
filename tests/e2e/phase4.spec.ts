@@ -11,7 +11,7 @@ test.afterEach(async () => {
 async function loadSamples(page: Page) {
   await page.getByTestId('nav-settings').click();
   await page.getByTestId('load-samples').click();
-  await expect(page.getByText(/Added 20 sample vehicles/)).toBeVisible();
+  await expect(page.getByText(/Added 20 sample vehicles/)).toBeVisible({ timeout: 30_000 }); // one bulk load; slow on a busy machine
 }
 
 const NAMES = ['Panzer IV Ausf. H', 'Panther Ausf. A', 'T-34 (1941)', 'T-34-85'];

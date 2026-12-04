@@ -68,6 +68,23 @@ describe('citations on cards', () => {
     await expect(repos.cards.setCitations(card.id, { field: 'nope' }, [{ sourceId: s.id }])).rejects.toThrow(/unknown/);
   });
 
+  it('dates: an empty date can be cited, and clearing a cited date or date cell keeps the citation', async () => {
+    const { repos } = await makeTestRepos();
+    const s = await book(repos);
+    const card = await repos.cards.create({ typeKey: 'tank', name: 'Panther', data: { operators: { v: [{ _id: 'o1', from: { v: { y: 1943 } } }] } } });
+    let c = await repos.cards.setCitations(card.id, { field: 'service_entry' }, [{ sourceId: s.id }]);
+    expect(c.data.service_entry).toEqual({ v: null, cites: [{ sourceId: s.id }] });
+    c = await repos.cards.setField(card.id, 'service_entry', { v: { y: 1943, m: 1 } });
+    expect(c.data.service_entry).toEqual({ v: { y: 1943, m: 1 }, cites: [{ sourceId: s.id }] });
+    c = await repos.cards.setField(card.id, 'service_entry', undefined);
+    expect(c.data.service_entry).toEqual({ v: null, cites: [{ sourceId: s.id }] });
+
+    await repos.cards.setCitations(card.id, { field: 'operators', rowPath: 'o1', column: 'from' }, [{ sourceId: s.id, page: '7' }]);
+    c = await repos.cards.setField(card.id, 'operators', { v: [{ _id: 'o1' }] });
+    expect(c.data.operators!.v).toEqual([{ _id: 'o1', from: { v: null, cites: [{ sourceId: s.id, page: '7' }] } }]);
+    expect(await repos.sources.usage(s.id)).toBe(2);
+  });
+
   it('a cited armor cell keeps its citation through edits and loses it when the row goes', async () => {
     const { repos } = await makeTestRepos();
     const s = await book(repos);

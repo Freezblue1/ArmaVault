@@ -59,8 +59,15 @@ const text = (s: string | null | undefined): string | null => (typeof s === 'str
 
 /** Galleries, covers and annotations (Phase 5 design §6.1). */
 export class MediaRepo {
-  /** Imports and cleanup run one at a time, so cleanup never deletes a file an import just wrote. */
+  /**
+   * Imports run side by side (decoding is the slow part); cleanup runs alone, after the imports in
+   * progress and before new ones, so it never deletes a file an import just wrote. Each import's
+   * database step runs one at a time (`queue`).
+   */
   private queue: Promise<unknown> = Promise.resolve();
+  private importing = 0;
+  private cleaning: Promise<void> | null = null;
+  private drained: (() => void) | null = null;
 
   constructor(
     private readonly db: SqlDriver,
@@ -73,6 +80,30 @@ export class MediaRepo {
     const run = this.queue.then(fn, fn);
     this.queue = run.catch(() => undefined);
     return run;
+  }
+
+  private async shared<T>(fn: () => Promise<T>): Promise<T> {
+    while (this.cleaning) await this.cleaning;
+    this.importing++;
+    try {
+      return await fn();
+    } finally {
+      if (--this.importing === 0) this.drained?.();
+    }
+  }
+
+  private async exclusive<T>(fn: () => Promise<T>): Promise<T> {
+    while (this.cleaning) await this.cleaning;
+    let release!: () => void;
+    this.cleaning = new Promise<void>((r) => (release = r));
+    try {
+      if (this.importing > 0) await new Promise<void>((r) => (this.drained = r));
+      this.drained = null;
+      return await fn();
+    } finally {
+      this.cleaning = null;
+      release();
+    }
   }
 
   private toImage(r: ImageRow): CardImage {
@@ -135,7 +166,7 @@ export class MediaRepo {
    * one that was removed comes back with its details and place. The first image becomes the cover.
    */
   add(cardId: string, input: { path: string } | { bytes: Uint8Array; nameHint?: string }): Promise<CardImage> {
-    return this.serial(async () => {
+    return this.shared(async () => {
       const [card] = await this.db.query<{ id: string }>('SELECT id FROM card WHERE id = ? AND deleted_at IS NULL', [cardId]);
       if (!card) throw new Error(`Card not found: ${cardId}`);
       let info: MediaInfo;
@@ -144,7 +175,7 @@ export class MediaRepo {
       } catch (e) {
         throw new MediaError('refused', e instanceof Error ? e.message : String(e));
       }
-      const id = await this.db.transaction(async (tx) => {
+      const id = await this.serial(() => this.db.transaction(async (tx) => {
         const now = this.clock();
         let [media] = await tx.query<{ id: string }>('SELECT id FROM media WHERE sha256 = ?', [info.sha256]);
         if (!media) {
@@ -172,7 +203,7 @@ export class MediaRepo {
         }
         await this.coverIfNone(tx, cardId, entryId);
         return entryId;
-      });
+      }));
       return this.one(id);
     });
   }
@@ -276,7 +307,7 @@ export class MediaRepo {
    * gallery entry uses any more, plus stray files with no row. Returns how many files were deleted.
    */
   cleanup(now: Date = new Date()): Promise<{ removed: number }> {
-    return this.serial(async () => {
+    return this.exclusive(async () => {
       const cutoff = new Date(now.getTime() - PURGE_AFTER_MS).toISOString();
       const unused = await this.db.transaction(async (tx) => {
         const old = `SELECT id FROM card_media WHERE deleted_at IS NOT NULL AND deleted_at < ?`;

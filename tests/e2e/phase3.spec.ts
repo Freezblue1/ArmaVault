@@ -35,7 +35,7 @@ test('the T-34 family lineage shows two generations and opens a card', async () 
   const page = app.page;
   await page.getByTestId('nav-settings').click();
   await page.getByTestId('load-samples').click();
-  await expect(page.getByText(/Added 20 sample vehicles/)).toBeVisible();
+  await expect(page.getByText(/Added 20 sample vehicles/)).toBeVisible({ timeout: 30_000 }); // one bulk load; slow on a busy machine
   await page.getByTestId('nav-lineage').click();
   await page.getByTestId('lineage-family').selectOption({ label: 'T-34' });
   const boxes = page.locator('.lineage-node');

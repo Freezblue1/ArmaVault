@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { SOURCE_KINDS, type Source, type SourceInput, type SourceKind } from '../../core/repo';
 import { useToast } from '../card/UndoToast';
 import { useRepos } from '../repo-context';
+import { ExternalLink } from '../ExternalLink';
 import { invalidateSources, SOURCE_KIND_LABELS, sourceKeys, useSource } from './source-queries';
 
 /** All live sources, searchable by title or author, with kind and how often each is used. */
@@ -159,7 +160,7 @@ export function SourcePage() {
         <h1 className="library-title">{s.title}</h1>
         <div className="card-tools">
           <Link className="btn btn-quiet" to="/sources">All sources</Link>
-          {s.url && <a className="btn btn-quiet" href={s.url} target="_blank" rel="noreferrer">Open web address</a>}
+          {s.url && /^https?:\/\//i.test(s.url) && <ExternalLink className="btn btn-quiet" href={s.url}>Open web address</ExternalLink>}
           {s.deleted
             ? <button type="button" className="btn" data-testid="source-restore" onClick={() => void restore()}>Restore</button>
             : <button type="button" className="btn btn-quiet btn-danger" data-testid="source-delete" onClick={() => void askDelete()}>Delete source</button>}

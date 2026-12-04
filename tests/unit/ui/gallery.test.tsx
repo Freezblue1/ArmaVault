@@ -7,6 +7,7 @@ import { makeTestRepos } from '../../helpers/test-db';
 import { jpegBytes, pngBytes, svgBytes } from '../../helpers/images';
 import { makeTempDir } from '../../helpers/tmp';
 import type { PlatformServices } from '../../../src/ui/services';
+import { pendingSaves } from '../../../src/ui/pending-saves';
 
 const cleanups: (() => void)[] = [];
 afterEach(() => cleanups.splice(0).forEach((c) => c()));
@@ -152,6 +153,55 @@ describe('gallery', () => {
     await user.click(within(screen.getByTestId('undo-toast')).getByRole('button', { name: 'Undo' }));
     await waitFor(() => expect(thumbs()).toHaveLength(2));
     await waitFor(() => expect(screen.getByTestId('card-cover')).toHaveAttribute('src', b!.thumb));
+  });
+
+  it('keeps typed details when the viewer closes by its backdrop or the app closes, without leaving the field', async () => {
+    const { user, repos, card } = await setup();
+    await user.upload(screen.getByTestId('gallery-add'), [file(pngBytes(10, 10, { seed: 3 }), '3.png', 'image/png')]);
+    await waitFor(() => expect(thumbs()).toHaveLength(1));
+    await user.click(within(thumbs()[0]!).getByRole('button'));
+    await user.type(await screen.findByTestId('viewer-credit'), 'US Army');
+    await act(() => pendingSaves.flush());
+    expect((await repos.media.forCard(card.id))[0]!.credit).toBe('US Army');
+
+    await user.type(screen.getByTestId('viewer-caption'), 'Hull side');
+    fireEvent.mouseDown(document.querySelector('.viewer-overlay')!);
+    await waitFor(() => expect(screen.queryByTestId('viewer')).toBeNull());
+    await waitFor(async () => expect((await repos.media.forCard(card.id))[0]!.caption).toBe('Hull side'));
+  });
+
+  it('opens web addresses in the system browser and originals in the system viewer', async () => {
+    const opened: string[] = [];
+    const services: PlatformServices = {
+      saveFile: () => Promise.resolve(null),
+      openExternal: (url) => {
+        opened.push(`web ${url}`);
+        return Promise.resolve();
+      },
+      openMedia: (url) => {
+        opened.push(`media ${url}`);
+        return Promise.resolve();
+      },
+    };
+    const t = await makeTestRepos();
+    cleanups.push(t.cleanup);
+    const { repos } = t;
+    const s = await repos.sources.create({ kind: 'website', title: 'Tank Encyclopedia', url: 'https://tanks-encyclopedia.com' });
+    const card = await repos.cards.create({ typeKey: 'tank', name: 'Panther' });
+    const { user } = await renderApp(`/card/${card.id}`, repos, { services });
+    await screen.findByTestId('gallery');
+    await user.upload(screen.getByTestId('gallery-add'), [file(pngBytes(10, 10, { seed: 31 }), '31.png', 'image/png')]);
+    await waitFor(() => expect(thumbs()).toHaveLength(1));
+    const [img] = await repos.media.forCard(card.id);
+    await user.click(within(thumbs()[0]!).getByRole('button'));
+    await user.click(await screen.findByRole('link', { name: 'Open original' }));
+    expect(opened).toEqual([`media ${img!.original}`]);
+
+    await user.click(within(screen.getByTestId('viewer')).getByRole('button', { name: 'Close' }));
+    await user.click(screen.getByTestId('nav-sources'));
+    await user.click(await screen.findByRole('link', { name: 'Tank Encyclopedia' }));
+    await user.click(await screen.findByRole('link', { name: 'Open web address' }));
+    expect(opened).toEqual([`media ${img!.original}`, `web ${s.url}`]);
   });
 
   it('shows "(deleted source)" for an image whose source was deleted, and covers on library tiles', async () => {

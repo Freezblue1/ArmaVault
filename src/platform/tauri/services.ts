@@ -1,9 +1,10 @@
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { save } from '@tauri-apps/plugin-dialog';
+import { openUrl } from '@tauri-apps/plugin-opener';
 import type { PlatformServices } from '../../ui/services';
 
-/** Desktop shell services: files dropped from Explorer, and saving exported files. */
+/** Desktop shell services: files dropped from Explorer, saving exports, opening links outside the app. */
 export function createTauriServices(): PlatformServices {
   return {
     onFileDrop(cb, hover) {
@@ -31,6 +32,12 @@ export function createTauriServices(): PlatformServices {
       if (!path) return null;
       await invoke('fs_write_bytes', bytes, { headers: { 'x-path': encodeURIComponent(path) } });
       return path;
+    },
+    openExternal(url) {
+      return /^https?:\/\//i.test(url) ? openUrl(url) : Promise.resolve();
+    },
+    openMedia(url) {
+      return invoke('media_open', { url });
     },
   };
 }

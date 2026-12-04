@@ -50,12 +50,16 @@ fn hex(bytes: &[u8]) -> String {
 }
 
 /// Writes through a `.part` file and a rename, so a crash never leaves half a file under the real name.
-fn write_atomic(path: &Path, data: &[u8]) -> Result<(), String> {
+/// `same_content`: the name is the content's hash, so a file already there is this file.
+fn write_atomic(path: &Path, data: &[u8], same_content: bool) -> Result<(), String> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
+    // Each write gets its own temporary name: the same picture may be imported twice at once.
+    static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let n = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let mut part = path.as_os_str().to_owned();
-    part.push(".part");
+    part.push(format!(".{}-{}.part", std::process::id(), n));
     let part = PathBuf::from(part);
     let result = std::fs::File::create(&part)
         .and_then(|mut f| f.write_all(data).and_then(|_| f.sync_all()))
@@ -63,7 +67,11 @@ fn write_atomic(path: &Path, data: &[u8]) -> Result<(), String> {
     if result.is_err() {
         let _ = std::fs::remove_file(&part);
     }
-    result.map_err(|e| e.to_string())
+    match result {
+        // Another import of the same content finished first: the file is already there, complete.
+        Err(_) if same_content && path.exists() => Ok(()),
+        r => r.map_err(|e| e.to_string()),
+    }
 }
 
 /// A JPEG must end its last scan with an end-of-image marker. The decoder fills a cut-off file
@@ -125,7 +133,7 @@ pub fn import_bytes(media_dir: &Path, data: &[u8]) -> Result<MediaInfo, String> 
 
     let original = original_path(media_dir, &sha, ext);
     if !original.exists() {
-        write_atomic(&original, data)?;
+        write_atomic(&original, data, true)?;
     }
     // Largest first, then each smaller one from the previous: much faster than resizing the original twice.
     let mut source = img.clone();
@@ -136,7 +144,7 @@ pub fn import_bytes(media_dir: &Path, data: &[u8]) -> Result<MediaInfo, String> 
         let path = thumb_path(media_dir, &sha, *size, alpha);
         source = source.resize(*size, *size, FilterType::Lanczos3);
         if !path.exists() {
-            write_atomic(&path, &encode_thumb(&source, alpha)?)?;
+            write_atomic(&path, &encode_thumb(&source, alpha)?, true)?;
         }
     }
     Ok(MediaInfo {
@@ -238,6 +246,29 @@ pub fn percent_decode(s: &str) -> Option<String> {
 
 // ---- Tauri commands and protocol -------------------------------------------------------------
 
+/// The media file a `media://` URL (as the webview sees it on Windows or elsewhere) points at,
+/// or None for anything outside the media whitelist.
+pub fn media_rel_from_url(url: &str) -> Option<String> {
+    let rest = url
+        .strip_prefix("http://media.localhost/")
+        .or_else(|| url.strip_prefix("https://media.localhost/"))
+        .or_else(|| url.strip_prefix("media://localhost/"))?;
+    let rel = percent_decode(rest.split(['?', '#']).next().unwrap_or(""))?;
+    is_media_path(&rel).then_some(rel)
+}
+
+/// Opens an image file of the library in the system's default viewer.
+#[tauri::command]
+pub async fn media_open(app: tauri::AppHandle, url: String) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    let rel = media_rel_from_url(&url).ok_or("Not an image of this library")?;
+    let path = media_dir(&app)?.join(rel.replace('/', std::path::MAIN_SEPARATOR_STR));
+    if !path.exists() {
+        return Err("The original file is missing".into());
+    }
+    app.opener().open_path(path.to_string_lossy().to_string(), None::<&str>).map_err(|e| e.to_string())
+}
+
 fn media_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     Ok(crate::fs::resolve_library_dir(app)?.join("media"))
 }
@@ -289,7 +320,7 @@ pub async fn fs_write_bytes(request: tauri::ipc::Request<'_>) -> Result<(), Stri
         .and_then(percent_decode)
         .ok_or("Missing x-path header")?;
     let data = raw_body(&request)?;
-    blocking(move || write_atomic(Path::new(&path), &data)).await
+    blocking(move || write_atomic(Path::new(&path), &data, false)).await
 }
 
 /// E2E only: with the test library override set, the export path comes from `ARMORY_EXPORT_PATH`.
@@ -343,6 +374,35 @@ pub fn serve<R: tauri::Runtime>(
 mod tests {
     use super::*;
     use image::{Rgb, RgbImage, Rgba, RgbaImage};
+
+    #[test]
+    fn media_urls_map_to_whitelisted_library_files_only() {
+        let sha = "a".repeat(64);
+        assert_eq!(media_rel_from_url(&format!("http://media.localhost/aa%2F{sha}.jpg")), Some(format!("aa/{sha}.jpg")));
+        assert_eq!(media_rel_from_url(&format!("media://localhost/aa%2F{sha}.png?x=1")), Some(format!("aa/{sha}.png")));
+        assert_eq!(media_rel_from_url(&format!("http://media.localhost/..%2F..%2F{sha}.jpg")), None);
+        assert_eq!(media_rel_from_url("http://media.localhost/%2E%2E%2Flibrary.db"), None);
+        assert_eq!(media_rel_from_url(&format!("https://evil.example/aa%2F{sha}.jpg")), None);
+        assert_eq!(media_rel_from_url("file:///C:/Windows/system32/calc.exe"), None);
+    }
+
+    #[test]
+    fn the_same_picture_imported_at_once_from_many_threads_all_succeed() {
+        let dir = std::env::temp_dir().join(format!("armory-media-race-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let data = std::sync::Arc::new(jpeg(1800, 1200));
+        let handles: Vec<_> = (0..6)
+            .map(|_| {
+                let (dir, data) = (dir.clone(), data.clone());
+                std::thread::spawn(move || import_bytes(&dir, &data))
+            })
+            .collect();
+        let results: Vec<_> = handles.into_iter().map(|h| h.join().unwrap()).collect();
+        let _ = std::fs::remove_dir_all(&dir);
+        for r in &results {
+            assert!(r.is_ok(), "{:?}", r.as_ref().err());
+        }
+    }
 
     fn jpeg(w: u32, h: u32) -> Vec<u8> {
         let img = RgbImage::from_fn(w, h, |x, y| Rgb([(x % 256) as u8, (y % 256) as u8, 90]));
