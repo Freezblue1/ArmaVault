@@ -90,4 +90,17 @@ describe('annotationSvg', () => {
     expect(svg).toContain('<circle');
     expect(svg).toContain('>3<');
   });
+
+  it('writes well-formed attributes, so the SVG loads as an image for export', () => {
+    const shapes: AnnotationShape[] = [
+      { id: 'a', type: 'label', x: 12, y: 34, text: { kind: 'free', text: 'Driver' }, color: 'alert', size: 'medium' },
+      { id: 'b', type: 'label', x: 56, y: 78, text: { kind: 'linked', path: 'gone' }, color: 'olive', size: 'small' },
+    ];
+    const svg = annotationSvg(shapes, new Map([['b', { text: '—', broken: true }]]), 800, 600);
+    expect(svg).toContain('<text x="12" y="34" ');
+    expect(svg).toContain('<text class="broken" x="56" y="78" ');
+    // Every attribute is name="value": no empty or doubled quotes.
+    expect(svg).not.toMatch(/=""/);
+    expect(svg.match(/"/g)!.length % 2).toBe(0);
+  });
 });

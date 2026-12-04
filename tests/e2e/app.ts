@@ -46,9 +46,9 @@ function exited(proc: ChildProcess): Promise<void> {
 
 /**
  * Starts the debug app with its own library folder and WebView2 profile, then connects
- * Playwright over the DevTools protocol.
+ * Playwright over the DevTools protocol. `exportPath` replaces the save dialog for exports.
  */
-export async function launchApp(opts: { libraryDir?: string } = {}): Promise<AppHandle> {
+export async function launchApp(opts: { libraryDir?: string; exportPath?: string } = {}): Promise<AppHandle> {
   const root = opts.libraryDir ? resolve(opts.libraryDir, '..') : mkdtempSync(join(tmpdir(), 'armory-e2e-'));
   const libraryDir = opts.libraryDir ?? join(root, 'library');
   const webviewDir = join(root, 'webview');
@@ -58,6 +58,7 @@ export async function launchApp(opts: { libraryDir?: string } = {}): Promise<App
     env: {
       ...process.env,
       ARMORY_LIBRARY_DIR: libraryDir,
+      ...(opts.exportPath ? { ARMORY_EXPORT_PATH: opts.exportPath } : {}),
       WEBVIEW2_USER_DATA_FOLDER: webviewDir,
       WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`,
     },
@@ -92,7 +93,7 @@ export async function launchApp(opts: { libraryDir?: string } = {}): Promise<App
       close,
       restart: async () => {
         await close();
-        return launchApp({ libraryDir });
+        return launchApp({ libraryDir, ...(opts.exportPath ? { exportPath: opts.exportPath } : {}) });
       },
     };
     return handle;

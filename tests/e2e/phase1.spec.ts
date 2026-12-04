@@ -17,7 +17,7 @@ async function typeRich(page: Page, key: string, text: string, mention?: string)
     await page.getByRole('listbox', { name: 'Mention a card' }).getByRole('option', { name: mention }).waitFor();
     await page.keyboard.press('Enter');
   }
-  await page.locator('.gallery-strip').click(); // blur saves
+  await page.getByTestId('gallery').click({ position: { x: 4, y: 4 } }); // blur saves
 }
 
 async function fillBf109(page: Page) {

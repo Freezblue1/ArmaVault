@@ -371,8 +371,7 @@ kbd { font: inherit; font-size: 0.75rem; padding: 0 0.3rem; border: 1px solid va
 .cite-marker:hover { text-decoration: underline; }
 sup.cite-marker { user-select: none; }
 .cite-mark { text-decoration: underline dotted var(--olive); text-underline-offset: 3px; }
-.cite-popover { min-width: 22rem; max-height: 30rem; right: 0; left: auto; }
-.rich .cite-popover { left: 0; right: auto; }
+.cite-popover { min-width: 22rem; max-height: 30rem; z-index: 25; }
 .cite-list { margin: 0 0 0.5rem; padding-left: 1.25rem; display: flex; flex-direction: column; gap: 0.25rem; }
 .cite-list li { display: flex; align-items: center; gap: 0.25rem; }
 .cite-list li.editing { background: var(--plate-sunk); }

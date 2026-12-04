@@ -1,4 +1,5 @@
-import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { createPortal } from 'react-dom';
 import { Link } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { citeKey, type CitePath } from '../../core/citations/cites';
@@ -67,6 +68,30 @@ export function CitePopover(props: {
   const [error, setError] = useState<string | null>(null);
   const pickedSource = useSource(picked && 'existing' in picked ? picked.existing : null).data;
   const kind = picked && 'draft' in picked ? picked.draft.kind : pickedSource?.kind;
+  const anchor = useRef<HTMLSpanElement>(null);
+  const [place, setPlace] = useState<CSSProperties>({ position: 'fixed', top: 0, left: 0, visibility: 'hidden' });
+
+  // Shown in a layer over the page, under its opener: a table's scroll box must not clip it.
+  useLayoutEffect(() => {
+    const at = anchor.current?.parentElement;
+    if (!at) return;
+    const update = () => {
+      const r = at.getBoundingClientRect();
+      const w = ref.current?.offsetWidth ?? 352;
+      const left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8));
+      const below = window.innerHeight - r.bottom;
+      const h = ref.current?.offsetHeight ?? 0;
+      const top = below < h + 12 && r.top > below ? Math.max(8, r.top - h - 4) : r.bottom + 4;
+      setPlace({ position: 'fixed', top, left, right: 'auto' });
+    };
+    update();
+    window.addEventListener('resize', update);
+    window.addEventListener('scroll', update, true);
+    return () => {
+      window.removeEventListener('resize', update);
+      window.removeEventListener('scroll', update, true);
+    };
+  }, []);
 
   useEffect(() => {
     const onDown = (e: MouseEvent) => {
@@ -106,8 +131,10 @@ export function CitePopover(props: {
     }
   };
 
-  return (
-    <div ref={ref} className="popover cite-popover" data-testid="cite-popover" role="dialog" aria-label={`Cite ${props.title}`}
+  return (<>
+    <span ref={anchor} hidden />
+    {createPortal(<div ref={ref} className="popover cite-popover" data-testid="cite-popover" role="dialog" aria-label={`Cite ${props.title}`}
+      style={place}
       onKeyDown={(e) => {
         if (e.key === 'Escape') {
           e.stopPropagation();
@@ -155,8 +182,8 @@ export function CitePopover(props: {
           {editing === null || props.single ? 'Cite' : 'Save'}
         </button>
       </div>
-    </div>
-  );
+    </div>, document.body)}
+  </>);
 }
 
 /** Replaces the citations at one spot on a card and refreshes what shows them. */

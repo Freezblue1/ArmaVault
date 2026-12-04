@@ -93,13 +93,15 @@ export function Gallery(props: { cardId: string; cardName: string }) {
 
   const onPointerDown = (e: React.PointerEvent, img: CardImage) => {
     if (e.button !== 0) return;
-    (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
     setDrag({ id: img.id, startX: e.clientX, dx: 0, moved: false });
   };
   const onPointerMove = (e: React.PointerEvent) => {
     if (!drag) return;
     const dx = e.clientX - drag.startX;
-    setDrag({ ...drag, dx, moved: drag.moved || Math.abs(dx) > 5 });
+    const moved = drag.moved || Math.abs(dx) > 5;
+    // Capture only once a drag starts: a captured pointer sends the click to the <li>, not the button.
+    if (moved && !drag.moved) (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+    setDrag({ ...drag, dx, moved });
   };
   const onPointerUp = async (e: React.PointerEvent) => {
     if (!drag) return;
@@ -160,15 +162,14 @@ export function Gallery(props: { cardId: string; cardName: string }) {
               className={`gallery-thumb${drag?.id === img.id && drag.moved ? ' dragging' : ''}`}
               style={drag?.id === img.id && drag.moved ? { transform: `translateX(${drag.dx}px)` } : undefined}
               onPointerDown={(e) => onPointerDown(e, img)} onPointerMove={onPointerMove} onPointerUp={(e) => void onPointerUp(e)}
-              onPointerCancel={() => setDrag(null)}>
+              onPointerCancel={() => setDrag(null)}
+              onClickCapture={(e) => {
+                if (!suppressClick.current) return;
+                suppressClick.current = false;
+                e.stopPropagation();
+              }}>
               <button type="button" className="gallery-open" aria-label={`Open ${img.caption || `image ${i + 1}`}`}
-                onClick={() => {
-                  if (suppressClick.current) {
-                    suppressClick.current = false;
-                    return;
-                  }
-                  setViewing(i);
-                }}
+                onClick={() => setViewing(i)}
                 onKeyDown={(e) => {
                   if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
                     e.preventDefault();

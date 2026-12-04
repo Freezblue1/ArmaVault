@@ -156,7 +156,7 @@ function textEl(x: number, y: number, content: ResolvedLabel, color: AnnotationC
   const fill = content.broken ? ANNOTATION_COLORS.alert : ANNOTATION_COLORS[color];
   const halo = color === 'white' || color === 'signal' ? ANNOTATION_COLORS.gunmetal : ANNOTATION_COLORS.white;
   const title = content.broken ? `<title>${BROKEN_TOOLTIP}</title>` : '';
-  return `<text${content.broken ? ' class="broken"' : ''} x=""${n(x)}" y="${n(y)}" fill="${fill}" font-size="${n(px)}" font-family="Segoe UI, sans-serif" font-weight="600" `
+  return `<text${content.broken ? ' class="broken"' : ''} x="${n(x)}" y="${n(y)}" fill="${fill}" font-size="${n(px)}" font-family="Segoe UI, sans-serif" font-weight="600" `
     + `stroke="${halo}" stroke-width="${n(px / 6)}" paint-order="stroke" stroke-linejoin="round">${esc(content.text)}${title}</text>`;
 }
 
