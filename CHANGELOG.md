@@ -3,6 +3,33 @@
 All notable changes to Armory Codex are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.5.0] - 2026-12-04 — Phase 5: Media, annotation, sources and citations
+
+### Added
+- A picture gallery on every card. Add JPEG, PNG, WebP or GIF images with "+ Add images", by dropping
+  files from Explorer onto the window, or by pasting (Ctrl+V) anywhere on the card page outside a text box.
+  Several import at once and each reports its own progress; duplicates ("Already in this gallery") and
+  unsupported files are refused with the reason. Photos are turned upright from their camera orientation,
+  and small and medium previews keep large libraries quick; the original file is kept untouched.
+- Drag thumbnails to reorder them (or Alt + arrow keys). The first image becomes the card's cover, shown
+  in the card header, on library tiles and on graph boxes; "Set as cover" picks another.
+- An image viewer with caption, credit, date (fuzzy, e.g. "c. 1944"), licence and licence link, and a
+  source; previous/next, "Open original" (in Windows' image viewer), and Remove with undo. Removed images
+  are purged after 30 days.
+- An annotation editor for any image: rectangle zones, freehand outlines, arrows, numbered markers and
+  labels in the app's colours, with move and resize, undo/redo (50 steps), zoom and pan. Labels — and zone
+  labels — can show free text or a live value from the card (any field or table cell, including computed
+  values, with an optional prefix such as "UFP "): change the thickness on the card and the label follows;
+  a value that no longer exists shows "—" in red. Drawings save themselves as you work and right before
+  the app closes; annotated thumbnails show the drawing.
+- Export an annotated image as a PNG at the original's full size (very large images are scaled to the
+  canvas limit, and the editor says so), named after the card and caption.
+- Sources (books, websites, videos, documents) with their own page: author, publisher, year, web address
+  (opens in your browser), notes, how many times each is cited and where. Cite any field, table cell or a
+  passage of rich text (the Cite button in the text toolbar); citations show as numbered markers in reading
+  order with the reference on hover. Deleting a source keeps its citations, shown as "(deleted source)",
+  with undo. Images can name their source too. Sources show in Ctrl+K search.
+
 ## [0.4.0] - 2026-12-03 — Phase 4: Graph and timeline
 
 ### Added
