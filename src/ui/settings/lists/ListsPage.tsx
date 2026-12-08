@@ -9,7 +9,7 @@ export function ListsPage() {
   const repos = useRepos();
   const client = useQueryClient();
   const navigate = useNavigate();
-  const lists = useQuery({ queryKey: ['choices', 'lists'], queryFn: () => repos.choices.lists() });
+  const lists = useQuery({ queryKey: ['choices', 'lists'], queryFn: () => repos.choices.lists(), refetchOnMount: 'always' });
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState('');
   const [error, setError] = useState<string | null>(null);

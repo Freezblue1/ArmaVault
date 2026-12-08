@@ -12,6 +12,8 @@ export function TypesPage() {
   const types = useQuery({
     queryKey: ['types', 'admin'],
     queryFn: async () => Promise.all((await repos.cardTypes.list()).map(async (t) => ({ ...t, cards: await repos.typeEdit.cardCount(t.key) }))),
+    // Cards change elsewhere without touching type queries: count afresh on every visit.
+    refetchOnMount: 'always',
   });
   return (
     <div className="settings">

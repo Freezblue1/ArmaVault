@@ -16,9 +16,9 @@ export function ListEditorPage() {
   const repos = useRepos();
   const navigate = useNavigate();
   const { run, error } = useEdit();
-  const lists = useQuery({ queryKey: ['choices', 'lists'], queryFn: () => repos.choices.lists() });
-  const items = useQuery({ queryKey: ['choices', 'editor', key], queryFn: () => repos.choices.items(key) });
-  const usage = useQuery({ queryKey: ['choices', 'usage', key], queryFn: () => repos.choices.usage(key) });
+  const lists = useQuery({ queryKey: ['choices', 'lists'], queryFn: () => repos.choices.lists(), refetchOnMount: 'always' });
+  const items = useQuery({ queryKey: ['choices', 'editor', key], queryFn: () => repos.choices.items(key), refetchOnMount: 'always' });
+  const usage = useQuery({ queryKey: ['choices', 'usage', key], queryFn: () => repos.choices.usage(key), refetchOnMount: 'always' });
   const paths = useQuery({ queryKey: ['choices', 'paths', key], queryFn: () => repos.choices.filterPaths(key) });
   const list = lists.data?.find((l) => l.key === key);
   const all = items.data ?? [];

@@ -100,3 +100,22 @@ describe('Settings → Choice lists', () => {
     expect(screen.queryByTestId('delete-list')).toBeNull();
   });
 });
+
+describe('fresh counts', () => {
+  it('shows up-to-date usage and card counts when coming back to an editor', async () => {
+    const { repos } = await makeTestRepos();
+    const krupp = await repos.choices.quickAdd('manufacturers', 'Krupp');
+    const { user } = await renderApp('/settings/lists/manufacturers', repos);
+    expect(await screen.findByTestId(`item-row-${krupp.key}`)).toHaveTextContent('Not used');
+    await repos.cards.create({ typeKey: 'tank', name: 'Tiger I', data: { manufacturers: { v: [krupp.key] } } });
+    await repos.choices.quickAdd('manufacturers', 'Henschel');
+    await user.click(screen.getByRole('link', { name: 'Choice lists' }));
+    await user.click(await screen.findByTestId('lists-row-manufacturers'));
+    await waitFor(() => expect(screen.getByTestId(`item-row-${krupp.key}`)).toHaveTextContent('1 card'));
+    expect(await screen.findByTestId('item-row-henschel')).toBeInTheDocument();
+
+    await user.click(screen.getByTestId('nav-settings'));
+    await user.click(await screen.findByTestId('settings-types-link'));
+    await waitFor(() => expect(screen.getByTestId('types-row-tank')).toHaveTextContent('1 card'));
+  });
+});
