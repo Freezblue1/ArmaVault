@@ -4,6 +4,13 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Armory Codex</title>
+    <script>
+      // Paint in the last theme used, before the app loads; it re-checks the setting once running.
+      try {
+        var t = localStorage.getItem('armory.theme');
+        if (t === 'dark' || t === 'light') document.documentElement.dataset.theme = t;
+      } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

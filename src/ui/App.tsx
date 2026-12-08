@@ -16,6 +16,7 @@ import { SourcePage, SourcesPage } from './citations/SourcesPage';
 import { QuickSearch } from './search/QuickSearch';
 import { ComparePage } from './compare/ComparePage';
 import { ServicesProvider, type PlatformServices } from './services';
+import { useThemeSync } from './theme';
 
 export function AppProviders(props: { repos: Repositories; services?: PlatformServices; children: ReactNode }) {
   const [client] = useState(
@@ -31,6 +32,7 @@ export function AppProviders(props: { repos: Repositories; services?: PlatformSe
 }
 
 function Shell() {
+  useThemeSync();
   const navigate = useNavigate();
   const location = useLocation();
   return (

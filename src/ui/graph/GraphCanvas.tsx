@@ -8,15 +8,15 @@ import type { CardBrief, GraphEdge, NodePlacement } from '../../core/repo';
 import { TypeIcon } from '../icons';
 import { useCardTypes } from '../queries';
 
-/** Colour and dash of each kind of line, and its legend wording (Phase 4 design §7). */
+/** Colour (a theme variable) and dash of each kind of line, and its legend wording (Phase 4 design §7). */
 export const LINE_KINDS: Record<string, { label: string; color: string; dash?: string; width: number }> = {
-  lineage: { label: 'Lineage', color: '#1d2321', width: 2.5 },
-  rival: { label: 'Rivals', color: '#9c2f22', width: 2 },
-  shared: { label: 'Shared design', color: '#4a5a26', width: 2 },
-  together: { label: 'Fought together', color: '#2f5d8a', width: 2 },
-  custom: { label: 'Custom', color: '#7a4b8c', width: 2 },
-  parts: { label: 'Shared parts', color: '#8a6a2f', dash: '6 4', width: 1.5 },
-  links: { label: 'Links', color: '#59625d', dash: '2 4', width: 1.5 },
+  lineage: { label: 'Lineage', color: 'var(--rel-lineage)', width: 2.5 },
+  rival: { label: 'Rivals', color: 'var(--rel-rival)', width: 2 },
+  shared: { label: 'Shared design', color: 'var(--rel-shared)', width: 2 },
+  together: { label: 'Fought together', color: 'var(--rel-together)', width: 2 },
+  custom: { label: 'Custom', color: 'var(--rel-custom)', width: 2 },
+  parts: { label: 'Shared parts', color: 'var(--rel-parts)', dash: '6 4', width: 1.5 },
+  links: { label: 'Links', color: 'var(--rel-links)', dash: '2 4', width: 1.5 },
 };
 
 export const lineKind = (e: GraphEdge): string => (e.kind === 'relation' ? e.category ?? 'custom' : e.kind === 'shared' ? 'parts' : 'links');
@@ -166,7 +166,7 @@ export function GraphLegend(props: { edges: GraphEdge[] }) {
       {Object.entries(LINE_KINDS).filter(([k]) => counts.has(k)).map(([k, s]) => (
         <span key={k} className="legend-item" data-testid={`graph-legend-${k}`}>
           <svg width="36" height="10" aria-hidden="true">
-            <line x1="0" y1="5" x2="36" y2="5" stroke={s.color} strokeWidth={s.width} strokeDasharray={s.dash} />
+            <line x1="0" y1="5" x2="36" y2="5" style={{ stroke: s.color }} strokeWidth={s.width} strokeDasharray={s.dash} />
           </svg>
           {s.label} <span className="nav-count">{counts.get(k)}</span>
         </span>
