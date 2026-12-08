@@ -8,6 +8,7 @@ import { FilterBar } from '../library/filters/FilterBar';
 import { visibleTypes } from '../library/LibraryView';
 import { DEFAULT_QUERY, useLibraryQuery } from '../library/useLibraryQuery';
 import { useRepos } from '../repo-context';
+import { useCardTypes } from '../queries';
 import { TimelineView, useViewport } from './TimelineView';
 
 const GROUPS: { value: TimelineGroupBy; label: string }[] = [
@@ -39,6 +40,7 @@ function fitIndex(years: number, width: number): number {
 export function TimelinePage() {
   const repos = useRepos();
   const [query, setQuery] = useLibraryQuery();
+  const cardTypes = useCardTypes();
   const [params, setParams] = useSearchParams();
   const groupBy = (GROUPS.find((g) => g.value === params.get('group'))?.value ?? 'nations');
   const [zoom, setZoom] = useState<number | null>(null);
@@ -113,7 +115,7 @@ export function TimelinePage() {
           </span>
           <span className="hint">Ctrl + wheel zooms; scroll sideways to pan.</span>
         </div>
-        <FilterBar query={query} onChange={setQuery} types={visibleTypes(query.conditions)} />
+        <FilterBar query={query} onChange={setQuery} types={visibleTypes(query.conditions, cardTypes.data ?? [])} />
       </div>
       {data && data.capped > 0 && (
         <p className="cap-notice" role="status">

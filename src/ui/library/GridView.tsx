@@ -2,44 +2,51 @@ import { Link } from 'react-router';
 import type { LibraryItem } from '../../core/search/query-types';
 import { formatQuantity } from '../../core/units/format';
 import { TypeIcon } from '../icons';
-import { useCardTypes, useChoiceLabels, useUnitPrefs } from '../queries';
+import { useCardTypes, useChoiceLabels, useIndexedPaths, useUnitPrefs } from '../queries';
 import { displayUnit, unitSpec, type UnitPrefs } from '../../core/units/prefs';
-import { formatDateBounds, serviceYears, yearOf } from './format';
+import type { CardTypeSummary } from '../../core/domain/types';
+import type { IndexedPath } from '../../core/repo';
+import { TILE_LABELS, TILE_PRECISION, tilePaths } from '../../core/library/tiles';
+import { formatDateBounds, formatValue, serviceYears, yearOf, type LabelMaps } from './format';
 import { ShowMore, useIncremental } from './incremental';
 
 const num = (v: unknown) => (typeof v === 'number' ? v : null);
-/** Up to three key figures per card type (Phase 2 design §8). */
-function keySpecs(item: LibraryItem, units: UnitPrefs): { label: string; value: string }[] {
+
+/** A tile's figures (spec §9.2): the type's tile fields, formatted like table cells. */
+function tileFigures(
+  item: LibraryItem, type: CardTypeSummary | undefined, meta: Map<string, IndexedPath>, labels: LabelMaps, units: UnitPrefs,
+): { label: string; value: string }[] {
+  if (!type) return [];
   const v = item.values;
-  const q = (x: unknown, metric: string, precision?: number) => {
-    const n = num(x);
-    return n === null ? null : formatQuantity(n, displayUnit(unitSpec(metric), units), precision);
-  };
-  const specs: [string, string | null][] = (() => {
-    switch (item.typeKey) {
-      case 'tank':
-        return [['Main gun', q(v['main_guns.gun>caliber'], 'mm')], ['Front armor', q(v.$keyArmor, 'mm', 0)], ['Weight', q(v.combat_weight, 't')]];
-      case 'aircraft':
-        return [['Max speed', q(v.max_speed, 'km_h', 0)], ['Largest gun', q(v['guns.gun>caliber'], 'mm')], ['Ceiling', q(v.ceiling, 'm', 0)]];
-      case 'gun':
-        return [['Caliber', q(v.caliber, 'mm')]];
-      case 'engine':
-        return [['Power', q(v.power, 'hp_metric', 0)], ['Thrust', q(v.thrust_dry, 'kN')]];
-      case 'conflict': {
-        const a = num(v.start);
-        const b = num(v.end);
-        return [['Dates', a ? `${formatDateBounds(a, num(v['start#end']))}${b ? ` – ${formatDateBounds(b, num(v['end#end']))}` : ''}` : null]];
-      }
-      default:
-        return [];
+  const out: { label: string; value: string }[] = [];
+  for (const path of tilePaths(type)) {
+    let value: string | null;
+    if (path === '$keyArmor') {
+      const n = num(v.$keyArmor);
+      value = n === null ? null : formatQuantity(n, displayUnit(unitSpec('mm'), units), TILE_PRECISION.$keyArmor);
+    } else if (path === '$dates') {
+      const a = num(v.start);
+      const b = num(v.end);
+      value = a ? `${formatDateBounds(a, num(v['start#end']))}${b ? ` – ${formatDateBounds(b, num(v['end#end']))}` : ''}` : null;
+    } else {
+      const m = meta.get(path);
+      const n = num(v[path]);
+      value = m?.kind === 'number' && m.unit && n !== null && TILE_PRECISION[path] !== undefined
+        ? formatQuantity(n, displayUnit({ quantity: m.quantity ?? 'count', unit: m.unit }, units), TILE_PRECISION[path])
+        : formatValue(m, item, path, labels, units, item.typeKey) || null;
     }
-  })();
-  return specs.filter((s): s is [string, string] => s[1] !== null).map(([label, value]) => ({ label, value }));
+    if (value) out.push({ label: TILE_LABELS[path] ?? meta.get(path)?.label.split(' › ').pop() ?? path, value });
+  }
+  return out;
 }
 
 export function GridView(props: { items: LibraryItem[]; viewKey: string }) {
   const types = useCardTypes().data ?? [];
-  const labels = useChoiceLabels(['nations', 'roles_tank', 'roles_aircraft', 'roles_gun', 'roles_engine', 'roles_conflict']).data ?? {};
+  const shownKeys = [...new Set(props.items.map((i) => i.typeKey))].sort();
+  const paths = useIndexedPaths(shownKeys).data ?? [];
+  const meta = new Map(paths.map((p) => [p.path, p]));
+  const tileLists = paths.filter((p) => p.kind === 'choice' && p.list && types.some((t) => tilePaths(t).includes(p.path))).map((p) => p.list!);
+  const labels = useChoiceLabels([...new Set(['nations', ...shownKeys.map((k) => `roles_${k}`), ...tileLists])]).data ?? {};
   const units = useUnitPrefs();
   const { shown, more, sentinel } = useIncremental(props.items.length, props.viewKey);
   return (
@@ -65,7 +72,7 @@ export function GridView(props: { items: LibraryItem[]; viewKey: string }) {
                   {!years && yearOf(item.values.service_entry) === null && !nation && <span className="tile-dim">No details yet</span>}
                 </span>
                 <span className="tile-specs">
-                  {keySpecs(item, units).map((s) => (
+                  {tileFigures(item, types.find((t) => t.key === item.typeKey), meta, labels, units).map((s) => (
                     <span key={s.label} className="spec"><span className="spec-label">{s.label}</span><span className="spec-value">{s.value}</span></span>
                   ))}
                 </span>

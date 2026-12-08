@@ -201,3 +201,30 @@ describe('filterRows', () => {
     expect(m.sections[0]!.rows.map((r) => r.key)).toEqual(['empty', 'diff', 'one']);
   });
 });
+
+describe('owner-made types in comparisons', () => {
+  let custom: Record<string, CardType>;
+  beforeAll(async () => {
+    const { repos } = await makeTestRepos();
+    await repos.typeEdit.createType({ name: 'Helicopter', namePlural: 'Helicopters', icon: 'helicopter', category: 'vehicle', startFrom: 'aircraft' });
+    await repos.typeEdit.createType({ name: 'Gunship', namePlural: 'Gunships', icon: 'helicopter', category: 'vehicle', startFrom: 'helicopter' });
+    custom = { ...types };
+    for (const k of ['aircraft', 'helicopter', 'gunship']) custom[k] = await repos.cardTypes.get(k);
+  });
+  const run = (cards: Card[]) => buildComparison({ cards, types: custom, related: {}, ctx: ctx() });
+  const speedRows = (m: ComparisonModel) => m.sections.flatMap((s) => s.rows.filter((r) => r.key === 'max_speed').map(() => s));
+
+  it('lines up a copied section with its original', () => {
+    const m = run([card('helicopter', 'Mi-24', { max_speed: { v: 335 / 3.6 } }), card('aircraft', 'Fw 190 A-8', { max_speed: { v: 650 / 3.6 } })]);
+    expect(speedRows(m)).toHaveLength(1);
+    const r = row(m, 'max_speed');
+    expect(r.cells.every((c) => c.text !== null)).toBe(true);
+    expect(best(r)).toEqual([false, true]);
+  });
+
+  it('lines up a copy of a copy with the original', () => {
+    const m = run([card('gunship', 'AH-1', { max_speed: { v: 300 / 3.6 } }), card('aircraft', 'Bf 109', { max_speed: { v: 600 / 3.6 } })]);
+    expect(speedRows(m)).toHaveLength(1);
+    expect(best(row(m, 'max_speed'))).toEqual([false, true]);
+  });
+});

@@ -23,6 +23,29 @@ export type QuickResult = { kind: 'card' | 'source'; id: string; name: string; t
 /** Sources shown after the cards in quick search. */
 const QUICK_SOURCES = 3;
 
+/**
+ * Keeps only paths of live fields. A condition left with no live path matches nothing, so the
+ * whole query does (null): a filter on a deleted field finds nothing until the field is restored.
+ */
+function liveConditions(conditions: Condition[], live: Set<string>, rows = ''): Condition[] | null {
+  const out: Condition[] = [];
+  for (const c of conditions) {
+    if (c.kind === 'choice' || c.kind === 'ref' || c.kind === 'number' || c.kind === 'date') {
+      // Row conditions name columns relative to their table.
+      const paths = c.paths.filter((p) => live.has(rows ? `${rows}.${p}` : p));
+      if (!paths.length) return null;
+      out.push(paths.length === c.paths.length ? c : { ...c, paths });
+    } else if (c.kind === 'row') {
+      const where = liveConditions(c.where, live, rows ? `${rows}.${c.rows}` : c.rows);
+      if (!where) return null;
+      out.push({ ...c, where });
+    } else {
+      out.push(c);
+    }
+  }
+  return out;
+}
+
 const marks = (n: number) => Array.from({ length: n }, () => '?').join(', ');
 
 export class LibraryRepo {
@@ -73,7 +96,11 @@ export class LibraryRepo {
     page: { limit: number; offset: number } = { limit: 200, offset: 0 },
     valuePaths: string[] = [],
   ): Promise<{ total: number; items: LibraryItem[] }> {
-    const compiled = compileQuery({ ...q, conditions: await this.expandConflicts(q.conditions) }, page);
+    const live = await this.livePaths();
+    const conditions = liveConditions(q.conditions, live);
+    if (!conditions) return { total: 0, items: [] };
+    const sort = q.sort.path.startsWith('$') || live.has(q.sort.path) ? q.sort : { path: '$name', dir: 'asc' as const };
+    const compiled = compileQuery({ ...q, sort, conditions: await this.expandConflicts(conditions) }, page);
     const rows = await this.db.query<{ id: string; type_key: string; name: string; is_sample: number; total: number }>(compiled.sql, compiled.params);
     // The page carries the total; only a page past the end needs a separate count.
     let total = rows[0]?.total ?? 0;
@@ -155,6 +182,12 @@ export class LibraryRepo {
       out.push(...sources.map((s) => ({ kind: 'source' as const, id: s.id, name: s.title, typeKey: s.kind, snippet: s.author ?? s.title })));
     }
     return out;
+  }
+
+  /** Filterable paths of every live field of every live type. */
+  private async livePaths(): Promise<Set<string>> {
+    const keys = (await this.types.list()).map((t) => t.key);
+    return new Set((await this.indexedPaths(keys)).map((p) => p.path));
   }
 
   /** Every filterable/sortable path for the given card types, with labels like "Main guns › Gun › Caliber". */

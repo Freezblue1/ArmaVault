@@ -27,7 +27,7 @@ export type CompareInput = {
 
 type Better = 'higher' | 'lower' | undefined;
 /** One column's view of a field: the card (if any) and its type. */
-type Col = { card: Card | undefined; type: CardType | undefined };
+type Col = { card: Card | undefined; type: CardType | undefined; group?: FieldGroup };
 /** A cell before winners are marked: the number used for comparing, if any. */
 type Draft = CompareCell & { num?: number };
 
@@ -212,34 +212,60 @@ function fieldRows(f: ColumnDef, cols: Col[], ctx: FormatContext, prefix: string
   }];
 }
 
-/** Groups across the given types, in first-seen order; each column sees a group only if its type has it. */
+/** A section's identity: copies of a section line up with the section they were copied from. */
+const rootOf = (g: FieldGroup): string => g.copiedFrom ?? g.key;
+
+/**
+ * Sections across the given types, in first-seen order, one per root (label of the first seen;
+ * fields are the union by key, first-seen order). Each column sees a section only if its type has it.
+ */
 function unionGroups(types: (CardType | undefined)[], skip: Set<string> = new Set()): FieldGroup[] {
   const seen = new Map<string, FieldGroup>();
-  for (const t of types) for (const g of t?.groups ?? []) if (!skip.has(g.key) && !seen.has(g.key)) seen.set(g.key, g);
+  for (const t of types) {
+    for (const g of t?.groups ?? []) {
+      const root = rootOf(g);
+      if (skip.has(root)) continue;
+      const known = seen.get(root);
+      if (!known) seen.set(root, { ...g, key: root, fields: [...g.fields] });
+      else {
+        for (const f of g.fields) {
+          const at = known.fields.findIndex((x) => x.key === f.key);
+          if (at < 0) known.fields.push(f);
+          else if (known.fields[at]!.hidden && !f.hidden) known.fields[at] = f;
+        }
+      }
+    }
+  }
   return [...seen.values()];
 }
 
+/** Each column's own copy of the section, if its type has one. */
 const colsFor = (group: FieldGroup, cards: (Card | undefined)[], types: Record<string, CardType>): Col[] =>
   cards.map((card) => {
     const type = card ? types[card.typeKey] : undefined;
-    return type?.groups.some((g) => g.key === group.key) ? { card, type } : { card: undefined, type: undefined };
+    const own = type?.groups.find((g) => rootOf(g) === group.key);
+    return own ? { card, type, group: own } : { card: undefined, type: undefined };
   });
+
+/** Columns for one field: a column whose section copy lacks (or hides) the field shows a dash. */
+const colsForField = (f: ColumnDef, cols: Col[]): Col[] =>
+  cols.map((c) => (!c.group || c.group.fields.some((x) => x.key === f.key && !x.hidden) ? c : { card: undefined, type: undefined }));
 
 export function buildComparison(input: CompareInput): ComparisonModel {
   const { cards, types, related, ctx } = input;
   const cardTypes = cards.map((c) => types[c.typeKey]);
-  const parentGroups = new Set(cardTypes.flatMap((t) => t?.groups.map((g) => g.key) ?? []));
+  const parentGroups = new Set(cardTypes.flatMap((t) => t?.groups.map(rootOf) ?? []));
   const sections: CompareSection[] = [];
 
   for (const group of unionGroups(cardTypes)) {
     const cols = colsFor(group, cards, types);
     const fields = group.fields.filter((f) => !f.hidden);
-    sections.push({ key: group.key, label: group.label, rows: fields.flatMap((f) => fieldRows(f, cols, ctx, '')) });
+    sections.push({ key: group.key, label: group.label, rows: fields.flatMap((f) => fieldRows(f, colsForField(f, cols), ctx, '')) });
 
     for (const f of fields) {
       if (f.kind !== 'rows' || !isRowsConfig(f.config) || !f.config.compare || !('follow' in f.config.compare)) continue;
       const refKey = f.config.compare.follow;
-      const targets = cols.map(({ card }) => {
+      const targets = colsForField(f, cols).map(({ card }) => {
         const id = card ? (rowsOf(card.data, f.key)[0]?.[refKey] as { v?: unknown } | undefined)?.v : undefined;
         return typeof id === 'string' ? related[id] : undefined;
       });
@@ -251,7 +277,7 @@ export function buildComparison(input: CompareInput): ComparisonModel {
       }];
       for (const g of unionGroups(targets.map((t) => (t ? types[t.typeKey] : undefined)), parentGroups)) {
         const tCols = colsFor(g, targets, types);
-        rows.push(...g.fields.filter((x) => !x.hidden).flatMap((x) => fieldRows(x, tCols, ctx, prefix)));
+        rows.push(...g.fields.filter((x) => !x.hidden).flatMap((x) => fieldRows(x, colsForField(x, tCols), ctx, prefix)));
       }
       sections.push({ key: `${group.key}.${f.key}`, label: f.label, rows });
     }

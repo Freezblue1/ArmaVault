@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useLocation } from 'react-router';
+import type { CardTypeSummary } from '../../core/domain/types';
+import { tilePaths } from '../../core/library/tiles';
 import type { Condition, LibraryQuery } from '../../core/search/query-types';
-import { useIndexedPaths, useLibrarySearch } from '../queries';
+import { useCardTypes, useIndexedPaths, useLibrarySearch } from '../queries';
 import { GridView } from './GridView';
 import { LibraryToolbar } from './LibraryToolbar';
 import { FilterBar } from './filters/FilterBar';
@@ -10,11 +12,13 @@ import { SelectionBar } from './SelectionBar';
 import { DEFAULT_COLUMNS, TableView } from './TableView';
 import { DEFAULT_QUERY, useLibraryQuery } from './useLibraryQuery';
 
-/** Values every grid tile needs (see GridView). */
-export const TILE_PATHS = [
-  'role', 'nations', 'service_entry', 'retirement', 'main_guns.gun>caliber', 'guns.gun>caliber', 'combat_weight',
-  'max_speed', 'ceiling', 'caliber', 'power', 'thrust_dry', 'start', 'end',
-];
+/** Values every grid tile needs besides its type's tile figures (see GridView). */
+export const TILE_PATHS = ['role', 'nations', 'service_entry', 'retirement', 'start', 'end'];
+
+/** Index paths the grid needs: the common ones plus every live type's tile figures. */
+export function tileValuePaths(types: CardTypeSummary[]): string[] {
+  return [...new Set([...TILE_PATHS, ...types.flatMap(tilePaths).filter((p) => !p.startsWith('$'))])];
+}
 
 /** Remembers the scroll position per library view; a view never seen before starts at the top. */
 function useScrollMemory(ready: boolean) {
@@ -41,10 +45,10 @@ export function capNotice(total: number, shown: number): string | null {
   return `Showing the first ${n(shown)} of ${n(total)} cards. Add filters to narrow the list.`;
 }
 
-/** Card types whose fields the column picker and filters offer. */
-export function visibleTypes(conditions: Condition[]): string[] {
+/** Card types whose fields the column picker and filters offer: the type filter, else every vehicle type. */
+export function visibleTypes(conditions: Condition[], types: CardTypeSummary[]): string[] {
   const t = conditions.find((c): c is Extract<Condition, { kind: 'type' }> => c.kind === 'type');
-  return t && t.anyOf.length ? t.anyOf : ['tank', 'aircraft'];
+  return t && t.anyOf.length ? t.anyOf : types.filter((x) => x.category === 'vehicle').map((x) => x.key);
 }
 
 /**
@@ -66,9 +70,13 @@ export function LibraryView(props: {
   const view = query.view ?? 'grid';
   const columns = query.columns ?? DEFAULT_COLUMNS;
   const effective = useMemo(() => ({ ...query, conditions: [...(base ?? []), ...query.conditions] }), [query, base]);
-  const valuePaths = useMemo(() => [...new Set([...TILE_PATHS, ...(view === 'table' ? columns : [])])], [view, columns]);
+  const cardTypes = useCardTypes().data;
+  const valuePaths = useMemo(
+    () => [...new Set([...tileValuePaths(cardTypes ?? []), ...(view === 'table' ? columns : [])])], [cardTypes, view, columns],
+  );
   const search = useLibrarySearch(effective, valuePaths, LIBRARY_LIMIT);
-  const paths = useIndexedPaths(visibleTypes(effective.conditions)).data ?? [];
+  const shownTypes = visibleTypes(effective.conditions, cardTypes ?? []);
+  const paths = useIndexedPaths(shownTypes).data ?? [];
   const { ref, onScroll, viewKey } = useScrollMemory(!search.isPending);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const items = search.data?.items ?? [];
@@ -100,7 +108,7 @@ export function LibraryView(props: {
       </header>
       <div className="library-controls">
         <LibraryToolbar query={query} onChange={setQuery} paths={paths} columns={columns} selectedCount={selected.size} />
-        <FilterBar query={query} onChange={setQuery} types={visibleTypes(effective.conditions)} />
+        <FilterBar query={query} onChange={setQuery} types={shownTypes} />
         {selected.size > 0 && (
           <SelectionBar ids={[...selected]} clear={() => setSelected(new Set())} {...(props.collectionId ? { collectionId: props.collectionId } : {})} />
         )}
