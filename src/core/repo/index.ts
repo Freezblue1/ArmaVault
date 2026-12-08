@@ -20,7 +20,7 @@ import { NO_MEDIA, type MediaStore } from '../media/store';
 
 export { CardRepo, fieldPathLabel, type ListCardsOptions, type RefLink } from './card-repo';
 export { CardTypeRepo } from './card-type-repo';
-export { ChoiceRepo } from './choice-repo';
+export { ChoiceRepo, type ChoiceListSummary } from './choice-repo';
 export { LibraryRepo, type IndexedPath, type QuickResult } from './library-repo';
 export { TagRepo, TAG_COLORS, type Tag } from './tag-repo';
 export { CollectionRepo, type Collection } from './collection-repo';
@@ -65,7 +65,7 @@ export function createRepositories(db: SqlDriver, opts: { ids?: IdGen; clock?: C
   const library = new LibraryRepo(db, cardTypes, covers);
   const repos: Repositories = {
     cardTypes,
-    choices: new ChoiceRepo(db, ids, clock),
+    choices: new ChoiceRepo(db, ids, clock, cardTypes),
     cards: new CardRepo(db, cardTypes, ids, clock, covers),
     library,
     tags: new TagRepo(db, ids, clock),

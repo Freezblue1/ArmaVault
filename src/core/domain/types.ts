@@ -144,6 +144,8 @@ export type ChoiceItem = {
   label: string;
   sortOrder: number;
   color: string | null;
+  /** Labels of items merged into this one; quick-add matches them too. */
+  aliases: string[];
 };
 
 /** Narrowing helpers for field configs. */
