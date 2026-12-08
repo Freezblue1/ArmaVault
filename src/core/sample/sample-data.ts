@@ -24,8 +24,13 @@ const US = 'United States';
 const GB = 'United Kingdom';
 
 const conflict = (key: string, name: string, data: Record<string, SampleValue>): SampleCard => ({ key, typeKey: 'conflict', name, data });
-const gun = (key: string, name: string, nation: string, caliberMm: number, calibers: number, type: string): SampleCard => ({
-  key, typeKey: 'gun', name, data: { nations: [nation], caliber: mm(caliberMm), barrel_calibers: calibers, gun_type: type },
+const gun = (key: string, name: string, nation: string, caliberMm: number, calibers: number, type: string, ammo?: SampleRow[]): SampleCard => ({
+  key, typeKey: 'gun', name,
+  data: { nations: [nation], caliber: mm(caliberMm), barrel_calibers: calibers, gun_type: type, ...(ammo ? { ammunition: ammo } : {}) },
+});
+/** One round with penetration (mm) at each distance (m); plate angle left unset where tables mix angles. */
+const round = (name: string, type: string, pen: [number, number][]): SampleRow => ({
+  name, ammo_type: type, penetration: pen.map(([distance, p]) => ({ distance, penetration: mm(p) })),
 });
 const engine = (key: string, name: string, nation: string, type: string, config: string, power?: number, thrust?: number): SampleCard => ({
   key, typeKey: 'engine', name,
@@ -34,7 +39,7 @@ const engine = (key: string, name: string, nation: string, type: string, config:
 
 type TankSpec = {
   key: string; name: string; nation: string; maker: string; family: string; role: string; era: string;
-  entry: string; retired?: string; built: number; gun: string; rounds: number; upper: [number, number];
+  entry: string; retired?: string; built: number; gun: string; rounds: number; upper: [number, number]; turret?: [number, number];
   engine: string; power: number; weight: number; speed: number; crew: number; engagements?: SampleRow[];
 };
 const tank = (s: TankSpec): SampleCard => ({
@@ -43,7 +48,10 @@ const tank = (s: TankSpec): SampleCard => ({
     nations: [s.nation], manufacturers: [s.maker], family: s.family, role: s.role, eras: [s.era],
     service_entry: s.entry, ...(s.retired ? { retirement: s.retired } : {}), service_status: 'Retired', number_built: s.built,
     main_guns: [{ gun: `@${s.gun}`, mount: 'Turret', rounds: s.rounds }],
-    armor: [{ zone: 'Hull upper front', thickness: mm(s.upper[0]), angle: s.upper[1] }],
+    armor: [
+      { zone: 'Hull upper front', thickness: mm(s.upper[0]), angle: s.upper[1] },
+      ...(s.turret ? [{ zone: 'Turret front', thickness: mm(s.turret[0]), angle: s.turret[1] }] : []),
+    ],
     engines: [{ engine: `@${s.engine}`, count: 1, power_each: hp(s.power) }],
     combat_weight: t(s.weight), speed_road: kmh(s.speed), crew: s.crew,
     ...(s.engagements ? { engagements: s.engagements } : {}),
@@ -81,8 +89,8 @@ export const SAMPLE_CARDS: SampleCard[] = [
   gun('kwk40', '7.5 cm KwK 40 L/48', DE, 75, 48, 'Rifled'),
   gun('stuk40', '7.5 cm StuK 40 L/48', DE, 75, 48, 'Rifled'),
   gun('kwk42', '7.5 cm KwK 42 L/70', DE, 75, 70, 'Rifled'),
-  gun('kwk43', '8.8 cm KwK 43 L/71', DE, 88, 71, 'Rifled'),
-  gun('f34', '76 mm F-34', SU, 76.2, 41.5, 'Rifled'),
+  gun('kwk43', '8.8 cm KwK 43 L/71', DE, 88, 71, 'Rifled', [round('PzGr 39/43', 'APCBC', [[500, 185], [1000, 165]])]),
+  gun('f34', '76 mm F-34', SU, 76.2, 41.5, 'Rifled', [round('BR-350A', 'APBC', [[500, 69], [1000, 61]])]),
   gun('zis5', '76 mm ZiS-5', SU, 76.2, 41.5, 'Rifled'),
   gun('zis53', '85 mm ZiS-S-53', SU, 85, 54.6, 'Rifled'),
   gun('d25t', '122 mm D-25T', SU, 122, 43, 'Rifled'),
@@ -126,13 +134,13 @@ export const SAMPLE_CARDS: SampleCard[] = [
     entry: '1943-08', retired: '1945', built: 2200, gun: 'kwk42', rounds: 79, upper: [80, 55], engine: 'hl230', power: 700,
     weight: 44.8, speed: 46, crew: 5, engagements: [fought('overlord', '1944-06-06', 'Defeat')] }),
   tank({ key: 'tiger2', name: 'Tiger II', nation: DE, maker: 'Henschel', family: 'Tiger', role: 'Heavy', era: 'World War II',
-    entry: '1944-06', retired: '1945', built: 492, gun: 'kwk43', rounds: 86, upper: [150, 50], engine: 'hl230', power: 700,
+    entry: '1944-06', retired: '1945', built: 492, gun: 'kwk43', rounds: 86, upper: [150, 50], turret: [180, 9], engine: 'hl230', power: 700,
     weight: 69.8, speed: 41.5, crew: 5 }),
   tank({ key: 'stug', name: 'StuG III Ausf. G', nation: DE, maker: 'Alkett', family: 'StuG III', role: 'Assault gun', era: 'World War II',
     entry: '1942-12', retired: '1945', built: 8423, gun: 'stuk40', rounds: 54, upper: [80, 10], engine: 'hl120', power: 300,
     weight: 23.9, speed: 40, crew: 4, engagements: [fought('kursk', '1943-07-05', 'Mixed')] }),
   tank({ key: 't34', name: 'T-34 (1941)', nation: SU, maker: 'Kharkiv Locomotive Factory', family: 'T-34', role: 'Medium', era: 'World War II',
-    entry: '1940', retired: '1958', built: 35000, gun: 'f34', rounds: 77, upper: [45, 60], engine: 'v2', power: 500,
+    entry: '1940', retired: '1958', built: 35000, gun: 'f34', rounds: 77, upper: [45, 60], turret: [45, 0], engine: 'v2', power: 500,
     weight: 26.5, speed: 53, crew: 4, engagements: [fought('kursk', '1943-07-12', 'Victory')] }),
   tank({ key: 't3485', name: 'T-34-85', nation: SU, maker: 'Factory No. 183', family: 'T-34', role: 'Medium', era: 'World War II',
     entry: '1944-02', retired: '1993', built: 55000, gun: 'zis53', rounds: 55, upper: [45, 60], engine: 'v2', power: 500,
