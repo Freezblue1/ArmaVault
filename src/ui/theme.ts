@@ -40,19 +40,26 @@ function usePrefersDark(): boolean {
   return dark;
 }
 
+/** The stored theme choice; undefined until loaded. */
+function useStoredTheme(): ThemeChoice | undefined {
+  const repos = useRepos();
+  return useQuery({ queryKey: settingsKeys.theme, queryFn: () => repos.settings.theme() }).data;
+}
+
 /** The stored theme choice; Follow Windows until loaded. */
 export function useThemeChoice(): ThemeChoice {
-  const repos = useRepos();
-  return useQuery({ queryKey: settingsKeys.theme, queryFn: () => repos.settings.theme() }).data ?? 'system';
+  return useStoredTheme() ?? 'system';
 }
 
-/** The theme in effect now (for React Flow's colour mode). */
-export function useThemeMode(): ThemeMode {
-  return resolveTheme(useThemeChoice(), usePrefersDark());
-}
-
-/** Keeps the page's theme in step with the setting and, on Follow Windows, with Windows. */
+/**
+ * Keeps the page's theme in step with the setting and, on Follow Windows, with Windows. Nothing is
+ * applied until the setting has loaded, so the theme index.html painted is not overridden by a guess.
+ */
 export function useThemeSync(): void {
-  const mode = useThemeMode();
-  useEffect(() => applyTheme(mode), [mode]);
+  const choice = useStoredTheme();
+  const prefersDark = usePrefersDark();
+  const mode = choice ? resolveTheme(choice, prefersDark) : undefined;
+  useEffect(() => {
+    if (mode) applyTheme(mode);
+  }, [mode]);
 }

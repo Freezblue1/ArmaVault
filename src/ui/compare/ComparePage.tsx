@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { buildComparison, filterRows } from '../../core/compare/build';
 import { compareInput, loadCompareData, parseCompareIds } from '../../core/compare/load';
@@ -89,7 +89,8 @@ export function ComparePage() {
   });
   const savedIds = saved.data?.cardIds;
   const ids = useMemo(() => (savedId ? savedIds ?? [] : parseCompareIds(params.get('cards'))), [savedId, savedIds, params]);
-  const data = useQuery({ queryKey: ['cards', 'compare', ids], queryFn: () => loadCompareData(repos, ids) }).data;
+  // The previous columns stay on screen while a changed set loads, so the table does not blink.
+  const data = useQuery({ queryKey: ['cards', 'compare', ids], queryFn: () => loadCompareData(repos, ids), placeholderData: keepPreviousData }).data;
   const model = useMemo(() => (data ? filterRows(buildComparison(compareInput(data, units)), options) : null), [data, units, options]);
   const focusAdd = Boolean((location.state as { focusAdd?: boolean } | null)?.focusAdd);
 
@@ -112,7 +113,7 @@ export function ComparePage() {
   const shownIds = shown.map((c) => c.id);
 
   if (savedId && saved.isSuccess && !saved.data) {
-    return <div className="compare-page" data-testid="compare-page"><p className="hint">This comparison was deleted.</p></div>;
+    return <div className="compare-page" data-testid="compare-page"><p className="hint" data-testid="compare-deleted">This comparison was deleted.</p></div>;
   }
 
   return (
@@ -122,7 +123,12 @@ export function ComparePage() {
         {savedId && saved.data ? (
           <ViewActions name={saved.data.name} what="comparison"
             onRename={async (n) => { await repos.comparisons.rename(savedId, n); await invalidateOrganize(client); }}
-            onDelete={async () => { await repos.comparisons.remove(savedId); await invalidateOrganize(client); void navigate('/'); }} />
+            onDelete={async () => {
+              await repos.comparisons.remove(savedId);
+              void navigate('/');
+              // Only the sidebar list: refreshing this page's own query would flash "deleted" while leaving.
+              await client.invalidateQueries({ queryKey: ['organize', 'comparisons'], exact: true });
+            }} />
         ) : (
           shownIds.length > 0 && <SaveComparison onSave={save} />
         )}
@@ -139,7 +145,7 @@ export function ComparePage() {
       </header>
       {data && shown.length < 2 && <p className="hint" data-testid="compare-empty-hint">Add a card to compare.</p>}
       {data && model && (
-        <CompareTable data={data} model={model} focusAdd={focusAdd}
+        <CompareTable data={data} model={model} focusAdd={focusAdd} keepLast={Boolean(savedId)}
           onRemove={(id) => setIds(shownIds.filter((x) => x !== id))}
           onAdd={(id) => setIds([...shownIds, id])} />
       )}

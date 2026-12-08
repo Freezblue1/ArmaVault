@@ -12,6 +12,8 @@ export function CompareTable(props: {
   onRemove: (id: string) => void;
   onAdd: (id: string) => void;
   focusAdd: boolean;
+  /** Saved comparisons keep at least one card: its × is disabled then. */
+  keepLast?: boolean;
 }) {
   const { cards, types, choiceLabels } = props.data;
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
@@ -43,7 +45,10 @@ export function CompareTable(props: {
                     {nation && ` · ${choiceLabels.nations?.[nation] ?? nation}`}
                   </span>
                   <button type="button" className="btn btn-quiet compare-remove" data-testid={`compare-remove-${card.id}`}
-                    aria-label={`Remove ${card.name}`} onClick={() => props.onRemove(card.id)}>×</button>
+                    aria-label={`Remove ${card.name}`} onClick={() => props.onRemove(card.id)}
+                    {...(props.keepLast && cards.length === 1
+                      ? { disabled: true, title: 'A saved comparison keeps at least one card; delete it instead' }
+                      : {})}>×</button>
                 </th>
               );
             })}

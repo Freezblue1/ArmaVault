@@ -55,6 +55,20 @@ describe('theme', () => {
     await waitFor(() => expect(document.documentElement.dataset.theme).toBe('dark'));
   });
 
+  it('does not flash the Windows theme before the stored choice loads', async () => {
+    fakeMedia(true);
+    const { repos } = await makeTestRepos();
+    await repos.settings.setTheme('light');
+    const seen: (string | null)[] = [];
+    const obs = new MutationObserver((records) => records.forEach((r) => seen.push(r.oldValue)));
+    obs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'], attributeOldValue: true });
+    await renderApp('/settings', repos);
+    await waitFor(() => expect(document.documentElement.dataset.theme).toBe('light'));
+    await screen.findByTestId('theme-light');
+    obs.disconnect();
+    expect([...seen, document.documentElement.dataset.theme]).not.toContain('dark');
+  });
+
   it('still applies the theme when localStorage throws', async () => {
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('blocked'); });
     applyTheme('dark');

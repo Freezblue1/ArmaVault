@@ -122,7 +122,7 @@ describe('graph page', () => {
     const [layout] = await repos.graph.list();
     expect(layout).toMatchObject({ name: 'Eastern Front', nodeCount: 3 });
     await waitFor(() => expect(screen.getByTestId('graph-layout')).toHaveValue(layout!.id));
-    expect(nodeIds()).toHaveLength(3);
+    await waitFor(() => expect(nodeIds()).toHaveLength(3));
     cleanup();
     await renderApp(`/graph/${layout!.id}`, repos);
     await waitFor(() => expect(nodeIds()).toEqual([t34, t3485, pz4].sort()));

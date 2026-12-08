@@ -179,3 +179,73 @@ describe('saved comparisons', () => {
     expect(col).toHaveTextContent('T-34 (deleted)');
   });
 });
+
+/** Records every element matching `selector` that React adds to or removes from the page. */
+function watchNodes(selector: string) {
+  const added: Element[] = [];
+  const removed: Element[] = [];
+  const pick = (nodes: NodeList, into: Element[]) => nodes.forEach((n) => {
+    if (n instanceof Element) into.push(...(n.matches(selector) ? [n] : []), ...n.querySelectorAll(selector));
+  });
+  const obs = new MutationObserver((records) => records.forEach((r) => { pick(r.addedNodes, added); pick(r.removedNodes, removed); }));
+  obs.observe(document.body, { childList: true, subtree: true });
+  return { added, removed, stop: () => obs.disconnect() };
+}
+
+describe('comparison page after review', () => {
+  it('shows a card edit when you come back to the comparison', async () => {
+    const { repos } = await makeTestRepos();
+    const { tiger, t34 } = await tanks(repos);
+    const { user } = await renderApp(`/compare?cards=${tiger.id},${t34.id}`, repos);
+    expect(await screen.findByTestId('compare-cell-crew-0')).toHaveTextContent('5');
+    await user.click(within(screen.getByTestId(`compare-col-${tiger.id}`)).getByRole('link', { name: 'Tiger I' }));
+    const field = await screen.findByTestId('field-crew');
+    await user.click(within(field).getByRole('button', { name: /^(edit|change)\b/i }));
+    const input = within(field).getByRole('textbox');
+    await user.clear(input);
+    await user.type(input, '6{Enter}');
+    await waitFor(async () => expect((await repos.cards.get(tiger.id))!.data.crew).toEqual({ v: 6 }));
+    await user.click(screen.getByRole('button', { name: 'Back' }));
+    await waitFor(() => expect(screen.getByTestId('compare-cell-crew-0')).toHaveTextContent('6'));
+  });
+
+  it('keeps the table on screen while a column is removed', async () => {
+    const { repos } = await makeTestRepos();
+    const { tiger, t34 } = await tanks(repos);
+    const kv = await repos.cards.create({ typeKey: 'tank', name: 'KV-1', data: { crew: { v: 5 } } });
+    const { user } = await renderApp(`/compare?cards=${tiger.id},${t34.id},${kv.id}`, repos);
+    await screen.findByTestId('compare-row-crew');
+    const watch = watchNodes('table.compare-table');
+    await user.click(screen.getByTestId(`compare-remove-${kv.id}`));
+    await waitFor(() => expect(columns()).toEqual([tiger.id, t34.id]));
+    watch.stop();
+    expect(watch.removed).toHaveLength(0);
+  });
+
+  it('never flashes the empty hint while saving or the deleted notice while deleting', async () => {
+    const { repos } = await makeTestRepos();
+    const { tiger, t34 } = await tanks(repos);
+    const { user } = await renderApp(`/compare?cards=${tiger.id},${t34.id}`, repos);
+    await screen.findByTestId('compare-row-crew');
+    const watch = watchNodes('[data-testid="compare-empty-hint"], [data-testid="compare-deleted"]');
+    await user.click(screen.getByTestId('compare-save'));
+    await user.type(screen.getByTestId('compare-save-name'), 'Pair{Enter}');
+    await waitFor(() => expect(screen.getByTestId('compare-page')).toHaveAttribute('data-saved', 'true'));
+    await waitFor(() => expect(columns()).toEqual([tiger.id, t34.id]));
+    await user.click(screen.getByTestId('delete-view'));
+    await user.click(screen.getByTestId('confirm-delete-view'));
+    expect(await screen.findByTestId('result-count')).toBeInTheDocument();
+    watch.stop();
+    expect(watch.added.map((e) => e.getAttribute('data-testid'))).toEqual([]);
+  });
+
+  it('disables × on the only card of a saved comparison', async () => {
+    const { repos } = await makeTestRepos();
+    const { tiger } = await tanks(repos);
+    const c = await repos.comparisons.create('Solo', [tiger.id]);
+    await renderApp(`/compare/${c.id}`, repos);
+    const remove = await screen.findByTestId(`compare-remove-${tiger.id}`);
+    expect(remove).toBeDisabled();
+    expect(remove).toHaveAttribute('title', 'A saved comparison keeps at least one card; delete it instead');
+  });
+});
