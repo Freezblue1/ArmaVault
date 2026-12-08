@@ -121,6 +121,17 @@ export function useTags() {
   return useQuery({ queryKey: ['organize', 'tags'], queryFn: () => repos.tags.list() });
 }
 
+/** After a card type, section, field or choice list changes: everything that reads types or values. */
+export async function invalidateTypes(client: QueryClient): Promise<void> {
+  await Promise.all([
+    client.invalidateQueries({ queryKey: qk.cardTypes }),
+    client.invalidateQueries({ queryKey: ['cardType'] }),
+    client.invalidateQueries({ queryKey: ['types'] }),
+    client.invalidateQueries({ queryKey: ['choices'] }),
+    client.invalidateQueries({ queryKey: qk.cards }),
+  ]);
+}
+
 export function invalidateOrganize(client: QueryClient): Promise<void> {
   return client.invalidateQueries({ queryKey: ['organize'] });
 }

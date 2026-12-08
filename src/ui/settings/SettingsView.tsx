@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { invalidateCards } from '../queries';
 import { useRepos } from '../repo-context';
@@ -31,6 +32,15 @@ export function SettingsView() {
   return (
     <div className="settings">
       <h1 className="library-title">Settings</h1>
+
+      <section className="settings-section" aria-labelledby="types-title">
+        <h2 id="types-title">Card types and choice lists</h2>
+        <p>Add your own card types, sections and fields, and edit the lists that choice fields pick from.</p>
+        <div className="settings-actions">
+          <Link to="/settings/types" className="btn" data-testid="settings-types-link">Card types</Link>
+          <Link to="/settings/lists" className="btn" data-testid="settings-lists-link">Choice lists</Link>
+        </div>
+      </section>
 
       <UnitsSettings />
 

@@ -9,6 +9,8 @@ import { CardView } from './card/CardView';
 import { ToastProvider } from './card/UndoToast';
 import { CollectionPage, LibraryHome, SmartPage, TagPage } from './library/routes';
 import { SettingsView } from './settings/SettingsView';
+import { TypesPage } from './settings/types/TypesPage';
+import { TypeEditorPage } from './settings/types/TypeEditorPage';
 import { LineagePage } from './lineage/LineagePage';
 import { GraphPage } from './graph/GraphPage';
 import { TimelinePage } from './timeline/TimelinePage';
@@ -60,6 +62,8 @@ export function AppRoutes() {
         <Route path="tag/:id" element={<TagPage />} />
         <Route path="card/:id" element={<CardView />} />
         <Route path="settings" element={<SettingsView />} />
+        <Route path="settings/types" element={<TypesPage />} />
+        <Route path="settings/types/:key" element={<TypeEditorPage />} />
         <Route path="compare" element={<ComparePage />} />
         <Route path="compare/:id" element={<ComparePage />} />
         <Route path="lineage" element={<LineagePage />} />
