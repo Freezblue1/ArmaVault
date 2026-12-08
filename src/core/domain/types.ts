@@ -44,7 +44,8 @@ export type RowsCompare =
   | { match: string; value: string; detail?: string[] }
   | { follow: string }
   | { best: { rows: string; by: string[]; value: string; label: string } };
-export type RowsConfig = { columns: ColumnDef[]; compare?: RowsCompare };
+/** `deletedColumns`: removed columns, kept so their keys stay reserved and they can be restored. */
+export type RowsConfig = { columns: ColumnDef[]; deletedColumns?: ColumnDef[]; compare?: RowsCompare };
 export type CalculatorKey = 'effectiveArmor' | 'powerToWeight' | 'wingLoading' | 'thrustToWeight';
 export type ComputedConfig = {
   calculator: CalculatorKey;
@@ -152,4 +153,6 @@ export type ChoiceItem = {
 export const isNumberConfig = (c: FieldConfig): c is NumberConfig => 'quantity' in c && !('calculator' in c);
 export const isComputedConfig = (c: FieldConfig): c is ComputedConfig => 'calculator' in c;
 export const isRowsConfig = (c: FieldConfig): c is RowsConfig => 'columns' in c;
+/** Live and removed columns: every column whose values may sit in stored rows. */
+export const storedColumns = (c: RowsConfig): ColumnDef[] => [...c.columns, ...(c.deletedColumns ?? [])];
 export const isReferenceConfig = (c: FieldConfig): c is ReferenceConfig => 'targetTypes' in c;

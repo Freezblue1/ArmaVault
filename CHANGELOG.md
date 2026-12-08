@@ -3,9 +3,44 @@
 All notable changes to Armory Codex are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased] — Phase 6, Round A: Comparison, units and theme
+## [Unreleased] — Phase 6: Comparison, custom types and more
 
-### Added
+### Added — Round B: Custom card types, fields and choice lists
+- **Settings → Card types** lists every type with its icon, category, card count and a "Built-in" badge.
+  **New type** asks for a name, plural, icon (eight new ones: ship, helicopter, artillery, wheeled
+  vehicle, missile, person, document, box), category (Vehicle, listed in the library by default, or
+  Reference) and **Start from**: Blank, or an existing type. Starting from a type shares its common
+  sections (Identity, Origin, Service…) and copies the rest into sections of the new type's own, with
+  the same fields, so a Helicopter made from Aircraft lines up with it in comparisons and filters.
+  Each type gets its own roles list. An empty custom type can be deleted.
+- The type editor: rename a type, change its icon or category, and pick up to three **Tile figures**
+  for its library tiles. Add, rename, reorder (drag or Alt + arrows) and delete sections; shared
+  sections are marked and say which other types use them. Common sections can be removed from a custom
+  type and added back. Deleted sections are listed at the foot and restore with their fields.
+- Fields: add Text, Long text, Number, Range, Date, Choice, Link to card or Table fields. A number says
+  what it measures (length, mass, power, thrust, speed and more) and gets matching metric and imperial
+  units, a precision and an optional "Better is" (higher or lower) for comparisons. Tables get their own
+  columns. Fields can be renamed, given a help line, hidden, reordered and deleted; deleting keeps the
+  values on the cards, and **Deleted fields** (and, inside a table, **Deleted columns**) brings them back.
+  A field's kind, what it measures and whether it holds several values are fixed once it exists. Built-in
+  fields keep their settings but can be renamed or hidden.
+- A **Preview** tab shows a sample card of the type as you edit it, and a card page's **Edit <Type> fields…**
+  opens its type in the editor.
+- **Settings → Choice lists**: every list with its item count and the fields that use it. Add, rename,
+  reorder and colour items, see how many cards use each, create lists of your own and delete unused
+  ones, and choose whether new items may be added while typing on a card.
+- **Merge** an item into another ("3 cards will change from Henschel & Sohn to Henschel. This can't be
+  undone."): cards, tables and smart collections all follow, and the old name is kept as another name
+  for the item, so typing it on a card picks the kept item. Deleting an item in use offers Merge or
+  **Remove from N cards**.
+- New types show up everywhere: library type filter and default (every Vehicle type), tiles, new card,
+  search, filters, timeline, lineage, graph and comparison.
+
+### Changed
+- The search index follows what each card's type shows: a deleted field, section or table column stops
+  matching filters and tiles, and matches again when restored.
+
+### Added — Round A: Comparison, units and theme
 - Compare 2 to 4 cards side by side. Tick them in the library and press **Compare**, or use
   **Compare with…** on a card page; add a card from the extra column, remove one with ×. In each row the
   better value is tinted and starred (higher or lower, whichever is better for that spec: ground pressure

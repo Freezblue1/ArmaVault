@@ -61,7 +61,7 @@ function columnConfig(c: ColumnDraft): FieldConfig {
 }
 
 /** The nested column editor of an owner-made table: any kind except Table (spec §7.2). */
-function ColumnsEditor(props: { columns: ColumnDraft[]; onChange: (c: ColumnDraft[]) => void }) {
+function ColumnsEditor(props: { columns: ColumnDraft[]; onChange: (c: ColumnDraft[]) => void; deleted: ColumnDef[]; onRestore: (c: ColumnDef) => void }) {
   const types = useCardTypes().data ?? [];
   const repos = useRepos();
   const lists = useQuery({ queryKey: ['choices', 'lists'], queryFn: () => repos.choices.lists() });
@@ -104,6 +104,17 @@ function ColumnsEditor(props: { columns: ColumnDraft[]; onChange: (c: ColumnDraf
         onClick={() => props.onChange([...props.columns, { key: '', label: '', kind: 'text', quantity: 'length', list: '', target: '' }])}>
         + Add column
       </button>
+      {props.deleted.length > 0 && (
+        <div className="deleted-columns" data-testid="deleted-columns">
+          <span className="hint">Deleted columns (values kept)</span>
+          {props.deleted.map((c) => (
+            <div key={c.key} className="column-row">
+              <span>{c.label}</span>
+              <button type="button" className="btn btn-quiet" data-testid={`restore-column-${c.key}`} onClick={() => props.onRestore(c)}>Restore</button>
+            </div>
+          ))}
+        </div>
+      )}
     </fieldset>
   );
 }
@@ -133,6 +144,11 @@ export function FieldForm(props: { groupKey: string; field: FieldDef | null; onD
   const [targets, setTargets] = useState<string[]>(cfg.targetTypes ?? []);
   const [quickCreate, setQuickCreate] = useState(Boolean(cfg.quickCreate));
   const [columns, setColumns] = useState<ColumnDraft[]>(field && isRowsConfig(field.config) ? field.config.columns.map(draftOf) : []);
+  const [deletedColumns, setDeletedColumns] = useState<ColumnDef[]>(field && isRowsConfig(field.config) ? (field.config.deletedColumns ?? []) : []);
+  const restoreColumn = (c: ColumnDef) => {
+    setDeletedColumns((d) => d.filter((x) => x.key !== c.key));
+    setColumns((cs) => [...cs, draftOf(c)]);
+  };
   const [help, setHelp] = useState(field?.help ?? '');
 
   const isNumber = kind === 'number' || kind === 'range';
@@ -161,7 +177,6 @@ export function FieldForm(props: { groupKey: string; field: FieldDef | null; onD
       if (field) {
         const config: Record<string, unknown> = {};
         if (isNumber) Object.assign(config, { unit: { metric: unitMetric, imperial: unitImperial }, precision: prec, better: better || undefined });
-        if (kind === 'text' || kind === 'choice' || kind === 'reference') config.multi = multi;
         if (kind === 'reference') Object.assign(config, { targetTypes: targets, quickCreate });
         if (kind === 'rows') config.columns = cols();
         await repos.typeEdit.updateField(field.id, { label, help, ...(Object.keys(config).length ? { config } : {}) });
@@ -221,7 +236,7 @@ export function FieldForm(props: { groupKey: string; field: FieldDef | null; onD
       )}
       {!builtin && (
         <>
-          {(kind === 'text' || kind === 'choice' || kind === 'reference') && (
+          {!field && (kind === 'text' || kind === 'choice' || kind === 'reference') && (
             <label className="check-row">
               <input type="checkbox" data-testid="field-multi" checked={multi} onChange={(e) => setMulti(e.target.checked)} /> Allow several
             </label>
@@ -291,7 +306,7 @@ export function FieldForm(props: { groupKey: string; field: FieldDef | null; onD
               </label>
             </fieldset>
           )}
-          {kind === 'rows' && <ColumnsEditor columns={columns} onChange={setColumns} />}
+          {kind === 'rows' && <ColumnsEditor columns={columns} onChange={setColumns} deleted={deletedColumns} onRestore={restoreColumn} />}
           <label className="form-field"><span>Help (optional)</span>
             <input className="input" data-testid="field-help" value={help} placeholder="One line shown on the card" onChange={(e) => setHelp(e.target.value)} />
           </label>

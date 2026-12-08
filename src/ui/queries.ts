@@ -129,6 +129,7 @@ export async function invalidateTypes(client: QueryClient): Promise<void> {
     client.invalidateQueries({ queryKey: ['types'] }),
     client.invalidateQueries({ queryKey: ['choices'] }),
     client.invalidateQueries({ queryKey: qk.cards }),
+    client.invalidateQueries({ queryKey: ['organize'] }),
   ]);
 }
 

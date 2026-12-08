@@ -8,7 +8,7 @@ test.afterEach(async () => {
   app = undefined;
 });
 
-const PERF = 'helicopter_aircraft_performance';
+const PERF = 'c_helicopter_aircraft_performance';
 
 test('a Helicopter type from Aircraft, a custom field, tiles, comparison and a merge survive a restart', async () => {
   test.setTimeout(300_000);

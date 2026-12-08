@@ -89,27 +89,27 @@ describe('type editor — sections and fields', () => {
     const { user } = await renderApp('/settings/types/helicopter', repos);
     await user.click(await screen.findByTestId('add-section'));
     await user.type(screen.getByTestId('add-section-input'), 'Rotor{Enter}');
-    const rotor = await screen.findByTestId('section-helicopter_rotor');
+    const rotor = await screen.findByTestId('section-c_helicopter_rotor');
     expect(rotor).not.toHaveTextContent('shared');
-    expect(sectionKeys().at(-1)).toBe('helicopter_rotor');
+    expect(sectionKeys().at(-1)).toBe('c_helicopter_rotor');
 
-    await user.click(screen.getByTestId('rename-section-helicopter_rotor'));
+    await user.click(screen.getByTestId('rename-section-c_helicopter_rotor'));
     const input = screen.getByTestId('rename-section-input');
     await user.clear(input);
     await user.type(input, 'Rotor system{Enter}');
-    await waitFor(() => expect(screen.getByTestId('section-helicopter_rotor')).toHaveTextContent('Rotor system'));
+    await waitFor(() => expect(screen.getByTestId('section-c_helicopter_rotor')).toHaveTextContent('Rotor system'));
 
-    await user.click(screen.getByTestId('section-up-helicopter_rotor'));
-    await waitFor(() => expect(sectionKeys().at(-2)).toBe('helicopter_rotor'));
-    screen.getByTestId('section-helicopter_rotor').focus();
+    await user.click(screen.getByTestId('section-up-c_helicopter_rotor'));
+    await waitFor(() => expect(sectionKeys().at(-2)).toBe('c_helicopter_rotor'));
+    screen.getByTestId('section-c_helicopter_rotor').focus();
     await user.keyboard('{Alt>}{ArrowDown}{/Alt}');
-    await waitFor(() => expect(sectionKeys().at(-1)).toBe('helicopter_rotor'));
+    await waitFor(() => expect(sectionKeys().at(-1)).toBe('c_helicopter_rotor'));
 
-    await user.click(screen.getByTestId('delete-section-helicopter_rotor'));
+    await user.click(screen.getByTestId('delete-section-c_helicopter_rotor'));
     await user.click(within(await screen.findByRole('alertdialog')).getByTestId('confirm-delete-section'));
-    await waitFor(() => expect(screen.queryByTestId('section-helicopter_rotor')).toBeNull());
-    await user.click(within(await screen.findByTestId('deleted-sections')).getByTestId('restore-section-helicopter_rotor'));
-    expect(await screen.findByTestId('section-helicopter_rotor')).toHaveTextContent('Rotor system');
+    await waitFor(() => expect(screen.queryByTestId('section-c_helicopter_rotor')).toBeNull());
+    await user.click(within(await screen.findByTestId('deleted-sections')).getByTestId('restore-section-c_helicopter_rotor'));
+    expect(await screen.findByTestId('section-c_helicopter_rotor')).toHaveTextContent('Rotor system');
   });
 
   it('detaches and re-attaches a common section on a custom type', async () => {

@@ -4,23 +4,26 @@ import { foldText } from '../text';
 import { BUILTIN_CHOICE_LISTS, BUILTIN_GROUPS, BUILTIN_TYPES } from './index';
 import { BUILTIN_RELATION_TYPES } from './relation-types';
 
-async function idByKey(db: SqlDriver, table: string, key: string): Promise<string | undefined> {
-  const [row] = await db.query<{ id: string }>(`SELECT id FROM ${table} WHERE key = ?`, [key]);
-  return row?.id;
+/** The row holding this key, and whether it is built-in (an owner-made row is never adopted). */
+async function rowByKey(db: SqlDriver, table: string, key: string): Promise<{ id: string; owned: boolean } | undefined> {
+  const [row] = await db.query<{ id: string; is_builtin: number }>(`SELECT id, is_builtin FROM ${table} WHERE key = ?`, [key]);
+  return row && { id: row.id, owned: row.is_builtin !== 1 };
 }
 
 /**
  * Installs or upgrades built-in choice lists, field groups, fields and card types, matching by
  * key. Missing records are inserted. Existing built-in fields get their kind and config from code
  * (code owns their structure) but keep the user's label, hidden flag and order. User-added
- * records are never touched.
+ * records are never touched: a built-in whose key an owner's record already holds is skipped.
  */
 export async function installBuiltins(db: SqlDriver, ids: IdGen, clock: Clock): Promise<void> {
   await db.transaction(async (tx) => {
     const now = clock();
 
     for (const list of BUILTIN_CHOICE_LISTS) {
-      let listId = await idByKey(tx, 'choice_list', list.key);
+      const found = await rowByKey(tx, 'choice_list', list.key);
+      if (found?.owned) continue;
+      let listId = found?.id;
       if (!listId) {
         listId = ids();
         await tx.execute(
@@ -40,7 +43,9 @@ export async function installBuiltins(db: SqlDriver, ids: IdGen, clock: Clock): 
     }
 
     for (const [gi, group] of BUILTIN_GROUPS.entries()) {
-      let groupId = await idByKey(tx, 'field_group', group.key);
+      const found = await rowByKey(tx, 'field_group', group.key);
+      if (found?.owned) continue;
+      let groupId = found?.id;
       if (!groupId) {
         groupId = ids();
         await tx.execute(
@@ -72,7 +77,9 @@ export async function installBuiltins(db: SqlDriver, ids: IdGen, clock: Clock): 
     }
 
     for (const [ti, type] of BUILTIN_TYPES.entries()) {
-      let typeId = await idByKey(tx, 'card_type', type.key);
+      const found = await rowByKey(tx, 'card_type', type.key);
+      if (found?.owned) continue;
+      let typeId = found?.id;
       if (!typeId) {
         typeId = ids();
         await tx.execute(
@@ -82,7 +89,9 @@ export async function installBuiltins(db: SqlDriver, ids: IdGen, clock: Clock): 
         );
       }
       for (const [i, groupKey] of type.groups.entries()) {
-        const groupId = await idByKey(tx, 'field_group', groupKey);
+        const group = await rowByKey(tx, 'field_group', groupKey);
+        if (group?.owned) continue;
+        const groupId = group?.id;
         if (!groupId) throw new Error(`Built-in type ${type.key} references unknown group ${groupKey}`);
         await tx.execute(
           `INSERT INTO card_type_group (id, card_type_id, field_group_id, sort_order, created_at, updated_at)

@@ -82,6 +82,31 @@ describe('field form', () => {
     });
   });
 
+  it('lists a removed column under Deleted columns and restores it', async () => {
+    const { repos } = await makeTestRepos();
+    await repos.typeEdit.createType({ name: 'Ship', namePlural: 'Ships', icon: 'ship', category: 'vehicle' });
+    const hull = await repos.typeEdit.addSection('ship', 'Hull');
+    await repos.typeEdit.addField(hull.key, {
+      label: 'Refits', kind: 'rows',
+      config: { columns: [{ key: '', label: 'Yard', kind: 'text', config: {} }, { key: '', label: 'Cost', kind: 'text', config: {} }] },
+    });
+    const keys = async () => ((await fieldOf(repos, 'c_refits'))!.config as { columns: { key: string }[] }).columns.map((c) => c.key);
+    const { user } = await renderApp('/settings/types/ship', repos);
+    await user.click(await screen.findByTestId(`section-${hull.key}`));
+    await user.click(await screen.findByTestId('edit-field-c_refits'));
+    await user.click(within(screen.getByTestId('field-columns')).getByTestId('remove-column-1'));
+    await user.click(screen.getByTestId('field-save'));
+    await waitFor(async () => expect(await keys()).toEqual(['c_yard']));
+
+    await user.click(await screen.findByTestId('edit-field-c_refits'));
+    const deleted = await screen.findByTestId('deleted-columns');
+    expect(deleted).toHaveTextContent('Cost');
+    await user.click(within(deleted).getByTestId('restore-column-c_cost'));
+    expect(screen.queryByTestId('deleted-columns')).toBeNull();
+    await user.click(screen.getByTestId('field-save'));
+    await waitFor(async () => expect(await keys()).toEqual(['c_yard', 'c_cost']));
+  });
+
   it('edits a built-in field’s label only', async () => {
     const { repos } = await makeTestRepos();
     const group = (await repos.cardTypes.get('tank')).groups.find((g) => g.fields.some((f) => f.key === 'crew'))!;

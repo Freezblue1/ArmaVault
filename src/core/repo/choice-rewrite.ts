@@ -1,5 +1,5 @@
 import type { CardData, CardType, ColumnDef, FieldValue, Row } from '../domain/types';
-import { isRowsConfig } from '../domain/types';
+import { isRowsConfig, storedColumns } from '../domain/types';
 import type { Condition, LibraryQuery } from '../search/query-types';
 
 /** New value for one stored choice value, or undefined when it ends up empty. */
@@ -34,7 +34,7 @@ function rewriteIn(
       const r = rewriteValue(fv, from, to);
       if (r.changed) set(col.key, r.value);
     } else if (col.kind === 'rows' && isRowsConfig(col.config) && Array.isArray(fv.v)) {
-      const columns = col.config.columns;
+      const columns = storedColumns(col.config);
       let rowsChanged = false;
       const rows = (fv.v as Row[]).map((row) => {
         const r = rewriteIn(columns, row, listKey, from, to, listOf);

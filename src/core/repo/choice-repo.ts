@@ -1,6 +1,6 @@
 import type { SqlDriver, SqlValue } from '../db/driver';
 import type { CardData, CardType, ChoiceConfig, ChoiceItem, ColumnDef, ReferenceConfig } from '../domain/types';
-import { isRowsConfig } from '../domain/types';
+import { isRowsConfig, storedColumns } from '../domain/types';
 import type { Clock, IdGen } from '../ids';
 import type { LibraryQuery } from '../search/query-types';
 import { reindexReferrers, writeCardIndex } from '../search/index-store';
@@ -31,12 +31,43 @@ const toItem = (r: ItemRow): ChoiceItem => ({
 });
 const cleanLabel = (s: string) => s.trim().replace(/\s+/g, ' ');
 
+/** Choice lists a field (or a table's columns, at any depth) draws from. */
+function listsIn(def: ColumnDef, typeKey: string): Set<string> {
+  const out = new Set<string>();
+  const visit = (c: ColumnDef) => {
+    if (c.kind === 'choice') {
+      const cfg = c.config as ChoiceConfig;
+      const lk = cfg.listByType === 'roles' ? `roles_${typeKey}` : cfg.list;
+      if (lk) out.add(lk);
+    } else if (c.kind === 'rows' && isRowsConfig(c.config)) storedColumns(c.config).forEach(visit);
+  };
+  visit(def);
+  return out;
+}
+
+/** Item keys of list `listKey` held under these fields (top level and table rows). */
+function keysIn(defs: ColumnDef[], values: Record<string, unknown>, listKey: string, listOf: (d: ColumnDef) => string, out: Set<string> = new Set()): Set<string> {
+  for (const d of defs) {
+    const fv = values[d.key] as { v?: unknown } | undefined;
+    if (!fv || typeof fv !== 'object') continue;
+    if (d.kind === 'choice' && listOf(d) === listKey) {
+      for (const k of Array.isArray(fv.v) ? fv.v : [fv.v]) if (typeof k === 'string') out.add(k);
+    } else if (d.kind === 'rows' && isRowsConfig(d.config) && Array.isArray(fv.v)) {
+      for (const row of fv.v as Record<string, unknown>[]) keysIn(storedColumns(d.config), row, listKey, listOf, out);
+    }
+  }
+  return out;
+}
+
 export type ChoiceListSummary = {
   key: string; name: string; isBuiltin: boolean; itemCount: number; allowQuickAdd: boolean; usedBy: string[];
 };
 
-/** Where one choice list is used: index paths per card type, linked (`ref>field`) paths, and labels. */
-type ListUse = { direct: Map<string, Set<string>>; linked: Set<string>; usedBy: string[] };
+/**
+ * Where one choice list is used: index paths per card type, linked (`ref>field`) paths, labels, and
+ * the deleted (restorable) fields per type whose values the index leaves out but a merge must reach.
+ */
+type ListUse = { direct: Map<string, Set<string>>; linked: Set<string>; usedBy: string[]; dormant: Map<string, ColumnDef[]> };
 type Impact = { cards: number; smartCollections: number };
 
 export class ChoiceRepo {
@@ -135,7 +166,7 @@ export class ChoiceRepo {
     const uses = new Map<string, ListUse>();
     const use = (lk: string) => {
       let u = uses.get(lk);
-      if (!u) uses.set(lk, (u = { direct: new Map(), linked: new Set(), usedBy: [] }));
+      if (!u) uses.set(lk, (u = { direct: new Map(), linked: new Set(), usedBy: [], dormant: new Map() }));
       return u;
     };
     const listOf = (def: ColumnDef, typeKey: string): string | null => {
@@ -157,6 +188,13 @@ export class ChoiceRepo {
             u.usedBy.push([type.name, ...labels, col.label].join(' › '));
           } else if (col.kind === 'rows' && isRowsConfig(col.config)) {
             walk(col.config.columns, path, [...labels, col.label]);
+            // Removed columns are out of the index but their values stay in the rows.
+            const removed = col.config.deletedColumns ?? [];
+            for (const lk of removed.length ? listsIn({ ...col, config: { columns: removed } }, type.key) : []) {
+              const u = use(lk);
+              if (!u.dormant.has(type.key)) u.dormant.set(type.key, []);
+              u.dormant.get(type.key)!.push(col);
+            }
           } else if (col.kind === 'reference') {
             for (const tk of (col.config as ReferenceConfig).targetTypes ?? []) {
               for (const f of loaded.get(tk)?.groups.flatMap((g) => g.fields) ?? []) {
@@ -168,6 +206,23 @@ export class ChoiceRepo {
         }
       };
       walk(type.groups.flatMap((g) => g.fields), '', []);
+    }
+    // Deleted fields, and fields of deleted or removed sections, of live types: their values stay on cards.
+    const dormant = await this.db.query<{ type_key: string; key: string; label: string; kind: string; config: string }>(
+      `SELECT DISTINCT t.key AS type_key, f.key, f.label, f.kind, f.config
+         FROM card_type t JOIN card_type_group ctg ON ctg.card_type_id = t.id
+         JOIN field_group g ON g.id = ctg.field_group_id JOIN field_def f ON f.field_group_id = g.id
+        WHERE t.deleted_at IS NULL AND (f.deleted_at IS NOT NULL OR g.deleted_at IS NOT NULL OR ctg.deleted_at IS NOT NULL)`,
+    );
+    for (const d of dormant) {
+      const type = loaded.get(d.type_key);
+      if (!type || type.groups.some((g) => g.fields.some((f) => f.key === d.key))) continue;
+      const def: ColumnDef = { key: d.key, label: d.label, kind: d.kind as ColumnDef['kind'], config: JSON.parse(d.config) as ColumnDef['config'] };
+      for (const lk of listsIn(def, d.type_key)) {
+        const u = use(lk);
+        if (!u.dormant.has(d.type_key)) u.dormant.set(d.type_key, []);
+        u.dormant.get(d.type_key)!.push(def);
+      }
     }
     return uses;
   }
@@ -298,15 +353,56 @@ export class ChoiceRepo {
 
   /** Live cards per item key of this list, table rows included. */
   async usage(listKey: string): Promise<Record<string, number>> {
-    const f = this.pathFilter((await this.listUses()).get(listKey));
-    if (!f) return {};
-    const rows = await this.db.query<{ key: string; n: number }>(
-      `SELECT ci.key, COUNT(DISTINCT ci.card_id) AS n FROM card_index ci
-         JOIN card c ON c.id = ci.card_id AND c.deleted_at IS NULL JOIN card_type t ON t.id = c.card_type_id
-        WHERE ci.key IS NOT NULL AND ${f.sql} GROUP BY ci.key`,
-      f.args,
+    const u = (await this.listUses()).get(listKey);
+    const holders = new Map<string, Set<string>>();
+    const add = (key: string, cardId: string) => {
+      if (!holders.has(key)) holders.set(key, new Set());
+      holders.get(key)!.add(cardId);
+    };
+    const f = this.pathFilter(u);
+    if (f) {
+      const rows = await this.db.query<{ key: string; card_id: string }>(
+        `SELECT DISTINCT ci.key, ci.card_id FROM card_index ci
+           JOIN card c ON c.id = ci.card_id AND c.deleted_at IS NULL JOIN card_type t ON t.id = c.card_type_id
+          WHERE ci.key IS NOT NULL AND ${f.sql}`,
+        f.args,
+      );
+      for (const r of rows) add(r.key, r.card_id);
+    }
+    for (const c of await this.dormantCards(this.db, u)) {
+      if (c.live !== 1) continue;
+      const defs = u!.dormant.get(c.type_key)!;
+      for (const k of keysIn(defs, JSON.parse(c.data) as Record<string, unknown>, listKey, (d) => this.listKeyFor(d, c.type_key))) add(k, c.id);
+    }
+    return Object.fromEntries([...holders].map(([k, ids]) => [k, ids.size]));
+  }
+
+  /** Every card (trashed too) of a type that has a deleted field using the list. */
+  private async dormantCards(tx: SqlDriver, u: ListUse | undefined): Promise<{ id: string; type_key: string; data: string; live: number }[]> {
+    const typeKeys = [...(u?.dormant.keys() ?? [])];
+    if (!typeKeys.length) return [];
+    return tx.query(
+      `SELECT c.id, t.key AS type_key, c.data, c.deleted_at IS NULL AS live FROM card c JOIN card_type t ON t.id = c.card_type_id
+        WHERE t.key IN (${typeKeys.map(() => '?').join(', ')})`,
+      typeKeys,
     );
-    return Object.fromEntries(rows.map((r) => [r.key, r.n]));
+  }
+
+  /** Cards that may hold the item: through the index, plus every card of a type with a deleted field using the list. */
+  private async allCandidates(tx: SqlDriver, u: ListUse | undefined, itemKey: string) {
+    const out = new Map((await this.candidates(tx, u, itemKey)).map((c) => [c.id, c]));
+    for (const c of await this.dormantCards(tx, u)) if (!out.has(c.id)) out.set(c.id, c);
+    return [...out.values()];
+  }
+
+  /** A card's type with its deleted fields that use the list added back, so a rewrite reaches them. */
+  private async rewriteType(tx: SqlDriver, u: ListUse | undefined, typeKey: string): Promise<CardType> {
+    const type = await this.cardTypes.get(typeKey, tx);
+    // Live fields (tables with removed columns) are already rewritten through their stored columns.
+    const live = new Set(type.groups.flatMap((g) => g.fields.map((f) => f.key)));
+    const extra = u?.dormant.get(typeKey)?.filter((d) => !live.has(d.key));
+    if (!extra?.length) return type;
+    return { ...type, groups: [...type.groups, { id: '', key: '', label: '', sortOrder: type.groups.length, copiedFrom: null, isBuiltin: false, fields: extra.map((d, i) => ({ ...d, id: '', sortOrder: i, isBuiltin: false, hidden: false })) }] };
   }
 
   private async candidates(tx: SqlDriver, u: ListUse | undefined, itemKey: string): Promise<{ id: string; type_key: string; data: string; live: number }[]> {
@@ -332,7 +428,12 @@ export class ChoiceRepo {
   async removalImpact(itemId: string): Promise<Impact> {
     const item = await this.itemRow(itemId);
     const u = (await this.listUses()).get(item.list_key);
-    const cards = (await this.candidates(this.db, u, item.key)).filter((c) => c.live === 1).length;
+    let cards = 0;
+    for (const c of await this.allCandidates(this.db, u, item.key)) {
+      if (c.live !== 1) continue;
+      const type = await this.rewriteType(this.db, u, c.type_key);
+      if (rewriteChoiceValues(type, JSON.parse(c.data) as CardData, item.list_key, item.key, null, (def) => this.listKeyFor(def, c.type_key)).changed) cards++;
+    }
     const paths = this.allPaths(u);
     const smartCollections = (await this.smartRows(this.db))
       .filter((s) => rewriteQueryChoice(JSON.parse(s.query) as LibraryQuery, paths, item.key, null).changed).length;
@@ -343,8 +444,8 @@ export class ChoiceRepo {
   private async replace(item: ItemRow, to: string | null, u: ListUse | undefined, tx: SqlDriver): Promise<Impact> {
     const now = this.clock();
     let cards = 0;
-    for (const c of await this.candidates(tx, u, item.key)) {
-      const type = await this.cardTypes.get(c.type_key, tx);
+    for (const c of await this.allCandidates(tx, u, item.key)) {
+      const type = await this.rewriteType(tx, u, c.type_key);
       const r = rewriteChoiceValues(type, JSON.parse(c.data) as CardData, item.list_key, item.key, to, (def) => this.listKeyFor(def, c.type_key));
       if (!r.changed) continue;
       await tx.execute('UPDATE card SET data = ?, updated_at = ? WHERE id = ?', [JSON.stringify(r.data), now, c.id]);

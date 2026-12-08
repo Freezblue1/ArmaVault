@@ -7,6 +7,7 @@ import { defaultPrecision, defaultUnits } from '../units/prefs';
 import type { Clock, IdGen } from '../ids';
 import { foldText, slug } from '../text';
 import type { CardTypeRepo } from './card-type-repo';
+import { reindexReferrers, writeCardIndex } from '../search/index-store';
 
 /** The sections every vehicle-like type shares (Round B design §5). */
 export const COMMON_SECTIONS = ['identity', 'origin', 'service', 'history', 'track_record', 'assessment'] as const;
@@ -125,7 +126,7 @@ export class TypeEditRepo {
   private async copyGroup(tx: SqlDriver, typeId: string, typeKey: string, g: FieldGroup): Promise<void> {
     const now = this.clock();
     const groupId = this.ids();
-    const key = uniqueKey(`${typeKey}_${g.key}`, await this.keys('field_group', tx));
+    const key = uniqueKey(`c_${typeKey}_${g.key}`, await this.keys('field_group', tx));
     await tx.execute(
       `INSERT INTO field_group (id, key, label, sort_order, is_builtin, copied_from, created_at, updated_at)
        VALUES (?, ?, ?, 0, 0, ?, ?, ?)`,
@@ -210,7 +211,8 @@ export class TypeEditRepo {
     if (!clean) throw new Error('A section needs a name');
     const type = await this.typeRow(typeKey);
     const key = await this.db.transaction(async (tx) => {
-      const groupKey = uniqueKey(`${typeKey}_${slug(clean) || 'section'}`, await this.keys('field_group', tx));
+      // c_ keeps owner sections clear of built-in `<type>_<name>` group keys.
+      const groupKey = uniqueKey(`c_${typeKey}_${slug(clean) || 'section'}`, await this.keys('field_group', tx));
       const now = this.clock();
       const id = this.ids();
       await tx.execute(
@@ -255,17 +257,23 @@ export class TypeEditRepo {
     if (!isCommon(groupKey)) throw new Error('Delete this section instead');
     const g = await this.groupRow(groupKey);
     const now = this.clock();
-    await this.db.execute(
-      'UPDATE card_type_group SET deleted_at = ?, updated_at = ? WHERE card_type_id = ? AND field_group_id = ? AND deleted_at IS NULL',
-      [now, now, type.id, g.id],
-    );
+    await this.db.transaction(async (tx) => {
+      await tx.execute(
+        'UPDATE card_type_group SET deleted_at = ?, updated_at = ? WHERE card_type_id = ? AND field_group_id = ? AND deleted_at IS NULL',
+        [now, now, type.id, g.id],
+      );
+      await this.reindexHolders(tx, [type.id], await this.groupFieldKeys(tx, g.id));
+    });
     this.cardTypes.invalidate();
   }
 
   async attachSection(typeKey: string, groupKey: string): Promise<void> {
     const type = await this.typeRow(typeKey);
     const g = await this.groupRow(groupKey);
-    await this.db.transaction((tx) => this.attach(tx, type.id, g.id));
+    await this.db.transaction(async (tx) => {
+      await this.attach(tx, type.id, g.id);
+      await this.reindexHolders(tx, [type.id], await this.groupFieldKeys(tx, g.id));
+    });
     this.cardTypes.invalidate();
   }
 
@@ -275,14 +283,21 @@ export class TypeEditRepo {
     const g = await this.groupRow(groupKey);
     if (g.is_builtin === 1) throw new Error('Built-in sections can’t be deleted');
     const now = this.clock();
-    await this.db.execute('UPDATE field_group SET deleted_at = ?, updated_at = ? WHERE id = ?', [now, now, g.id]);
+    await this.db.transaction(async (tx) => {
+      const typeIds = await this.typeIdsOfGroup(tx, g.id);
+      await tx.execute('UPDATE field_group SET deleted_at = ?, updated_at = ? WHERE id = ?', [now, now, g.id]);
+      await this.reindexHolders(tx, typeIds, await this.groupFieldKeys(tx, g.id));
+    });
     this.cardTypes.invalidate();
   }
 
   async restoreSection(typeKey: string, groupKey: string): Promise<void> {
     await this.typeRow(typeKey);
     const g = await this.groupRow(groupKey);
-    await this.db.execute('UPDATE field_group SET deleted_at = NULL, updated_at = ? WHERE id = ?', [this.clock(), g.id]);
+    await this.db.transaction(async (tx) => {
+      await tx.execute('UPDATE field_group SET deleted_at = NULL, updated_at = ? WHERE id = ?', [this.clock(), g.id]);
+      await this.reindexHolders(tx, await this.typeIdsOfGroup(tx, g.id), await this.groupFieldKeys(tx, g.id));
+    });
     this.cardTypes.invalidate();
   }
 
@@ -303,6 +318,35 @@ export class TypeEditRepo {
       [g.id],
     )).map((r) => r.key));
     return (await this.cardTypes.list()).filter((t) => keys.has(t.key));
+  }
+
+  /**
+   * Re-indexes the cards (trashed ones too) of these types that hold a value under any of `keys`, so
+   * filters, sort, tiles and usage counts follow a field or section being deleted, restored, removed
+   * or added back. Values themselves are never touched. Call after the change, inside `tx`.
+   */
+  private async reindexHolders(tx: SqlDriver, typeIds: string[], keys: string[]): Promise<void> {
+    this.cardTypes.invalidate();
+    if (!typeIds.length || !keys.length) return;
+    const cards = await tx.query<{ id: string }>(
+      `SELECT id FROM card WHERE card_type_id IN (${typeIds.map(() => '?').join(', ')})
+          AND (${keys.map(() => 'json_type(data, ?) IS NOT NULL').join(' OR ')})`,
+      [...typeIds, ...keys.map((k) => `$."${k}"`)],
+    );
+    for (const c of cards) {
+      await writeCardIndex(tx, this.cardTypes, c.id);
+      await reindexReferrers(tx, this.cardTypes, c.id);
+    }
+  }
+
+  /** Ids of the live types that show a section. */
+  private async typeIdsOfGroup(tx: SqlDriver, groupId: string): Promise<string[]> {
+    return (await this.typesOfGroup(groupId, tx)).map((t) => t.id);
+  }
+
+  /** Every field key of a section (deleted fields included). */
+  private async groupFieldKeys(tx: SqlDriver, groupId: string): Promise<string[]> {
+    return (await tx.query<{ key: string }>('SELECT key FROM field_def WHERE field_group_id = ?', [groupId])).map((r) => r.key);
   }
 
   /** The six sections every type can share, with their labels. */
@@ -396,7 +440,7 @@ export class TypeEditRepo {
       case 'rows': {
         if (inTable) throw new Error('A table can’t contain another table');
         const c = config as Partial<RowsConfig>;
-        return { columns: await this.normalizeColumns(c.columns ?? [], []) };
+        return { columns: (await this.normalizeColumns(c.columns ?? [], [], [])).columns };
       }
       case 'text':
         return (config as TextConfig).multi ? { multi: true } : {};
@@ -405,21 +449,27 @@ export class TypeEditRepo {
     }
   }
 
-  /** Keeps existing column keys; new columns (empty key) get c_ + slug, unique within the table. */
-  private async normalizeColumns(columns: ColumnDef[], existing: ColumnDef[]): Promise<ColumnDef[]> {
-    const taken = new Set(existing.map((c) => c.key));
+  /**
+   * Keeps existing column keys; new columns (empty key) get c_ + slug, unique within the table, never
+   * reusing a removed column's key. Columns left out move to `deletedColumns`; sending a removed
+   * column back restores it.
+   */
+  private async normalizeColumns(columns: ColumnDef[], existing: ColumnDef[], deleted: ColumnDef[]): Promise<{ columns: ColumnDef[]; deletedColumns: ColumnDef[] }> {
+    const known = [...existing, ...deleted];
+    const taken = new Set(known.map((c) => c.key));
     const out: ColumnDef[] = [];
     for (const col of columns) {
       const label = cleanLabel(col.label);
       if (!label) throw new Error('Every column needs a name');
       if (col.kind === 'rows') throw new Error('A table can’t contain another table');
-      const known = existing.find((e) => e.key === col.key);
-      const key = known ? known.key : uniqueKey(`c_${slug(label) || 'column'}`, taken);
+      const prior = col.key ? known.find((e) => e.key === col.key) : undefined;
+      const key = prior ? prior.key : uniqueKey(`c_${slug(label) || 'column'}`, taken);
       taken.add(key);
-      const config = known && known.kind === col.kind ? { ...known.config, ...col.config } : await this.normalize(col.kind, col.config, true);
-      out.push({ key, label, kind: known ? known.kind : col.kind, config, ...(col.help ? { help: col.help } : {}) });
+      const config = prior && prior.kind === col.kind ? { ...prior.config, ...col.config } : await this.normalize(col.kind, col.config, true);
+      out.push({ key, label, kind: prior ? prior.kind : col.kind, config, ...(col.help ? { help: col.help } : {}) });
     }
-    return out;
+    const kept = new Set(out.map((c) => c.key));
+    return { columns: out, deletedColumns: known.filter((c) => !kept.has(c.key)) };
   }
 
   async addField(groupKey: string, field: NewField): Promise<FieldDef> {
@@ -450,6 +500,7 @@ export class TypeEditRepo {
     const row = await this.fieldRow(fieldId);
     const sets: string[] = [];
     const args: SqlValue[] = [];
+    let reindex = false;
     if (row.is_builtin === 1 && (patch.help !== undefined || patch.config !== undefined)) throw new Error('Built-in fields keep their settings');
     if (patch.label !== undefined) {
       const label = cleanLabel(patch.label);
@@ -465,18 +516,31 @@ export class TypeEditRepo {
       const next: Record<string, unknown> = { ...current };
       const p = patch.config as Record<string, unknown>;
       if ('quantity' in p && p.quantity !== current.quantity) throw new Error('What a field measures can’t change');
-      for (const k of ['precision', 'unit', 'multi', 'targetTypes', 'quickCreate', 'better', 'min'] as const) {
+      // Single and multi values are stored differently; switching would break or drop stored values.
+      if ('multi' in p && Boolean(p.multi) !== Boolean(current.multi)) throw new Error('Whether a field holds several values can’t change');
+      for (const k of ['precision', 'unit', 'targetTypes', 'quickCreate', 'better', 'min'] as const) {
         if (!(k in p)) continue;
         if (p[k] === undefined || p[k] === null || p[k] === false) delete next[k];
         else next[k] = p[k];
       }
       if (row.kind === 'reference' && !(next.targetTypes as string[] | undefined)?.length) throw new Error('Pick at least one card type to link to');
-      if (row.kind === 'rows' && p.columns) next.columns = await this.normalizeColumns(p.columns as ColumnDef[], (current.columns as ColumnDef[]) ?? []);
+      if (row.kind === 'rows' && p.columns) {
+        const before = ((current.columns as ColumnDef[]) ?? []).map((c) => c.key).join(' ');
+        const cols = await this.normalizeColumns(p.columns as ColumnDef[], (current.columns as ColumnDef[]) ?? [], (current.deletedColumns as ColumnDef[]) ?? []);
+        next.columns = cols.columns;
+        if (cols.deletedColumns.length) next.deletedColumns = cols.deletedColumns;
+        else delete next.deletedColumns;
+        reindex = before !== cols.columns.map((c) => c.key).join(' ');
+      }
       sets.push('config = ?');
       args.push(JSON.stringify(next));
     }
     if (!sets.length) return;
-    await this.db.execute(`UPDATE field_def SET ${sets.join(', ')}, updated_at = ? WHERE id = ?`, [...args, this.clock(), row.id]);
+    await this.db.transaction(async (tx) => {
+      await tx.execute(`UPDATE field_def SET ${sets.join(', ')}, updated_at = ? WHERE id = ?`, [...args, this.clock(), row.id]);
+      // The index holds live columns only; removing or restoring one re-indexes the cards holding the table.
+      if (reindex) await this.reindexHolders(tx, await this.typeIdsOfGroup(tx, row.field_group_id), [row.key]);
+    });
     this.cardTypes.invalidate();
   }
 
@@ -499,13 +563,20 @@ export class TypeEditRepo {
     const row = await this.fieldRow(fieldId);
     if (row.is_builtin === 1) throw new Error('Built-in fields can’t be deleted; hide them instead');
     const now = this.clock();
-    await this.db.execute('UPDATE field_def SET deleted_at = ?, updated_at = ? WHERE id = ?', [now, now, row.id]);
+    await this.db.transaction(async (tx) => {
+      await tx.execute('UPDATE field_def SET deleted_at = ?, updated_at = ? WHERE id = ?', [now, now, row.id]);
+      await this.reindexHolders(tx, await this.typeIdsOfGroup(tx, row.field_group_id), [row.key]);
+    });
     this.cardTypes.invalidate();
   }
 
   async restoreField(fieldId: string): Promise<void> {
     const row = await this.fieldRow(fieldId);
-    await this.db.execute('UPDATE field_def SET deleted_at = NULL, updated_at = ? WHERE id = ?', [this.clock(), row.id]);
+    await this.checkLabel(row.field_group_id, row.label, row.id);
+    await this.db.transaction(async (tx) => {
+      await tx.execute('UPDATE field_def SET deleted_at = NULL, updated_at = ? WHERE id = ?', [this.clock(), row.id]);
+      await this.reindexHolders(tx, await this.typeIdsOfGroup(tx, row.field_group_id), [row.key]);
+    });
     this.cardTypes.invalidate();
   }
 

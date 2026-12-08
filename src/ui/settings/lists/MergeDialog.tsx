@@ -31,7 +31,7 @@ export function MergeDialog(props: { item: ChoiceItem; items: ChoiceItem[]; onCa
         {into && <p className="hint">“{props.item.label}” is kept as another name for {into.label}, so typing it on a card picks {into.label}.</p>}
         <div className="dialog-actions">
           <button type="button" className="btn" onClick={props.onCancel}>Cancel</button>
-          <button type="button" className="btn btn-primary" data-testid="confirm-merge" disabled={!into} onClick={() => into && props.onMerge(into)}>Merge</button>
+          <button type="button" className="btn btn-primary" data-testid="confirm-merge" disabled={!into || !impact.data} onClick={() => into && props.onMerge(into)}>Merge</button>
         </div>
       </div>
     </div>

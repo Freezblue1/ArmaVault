@@ -132,9 +132,11 @@ export async function deleteSamples(db: SqlDriver, types: CardTypeRepo): Promise
       await tx.execute(`DELETE FROM ${table} WHERE is_sample = 1`);
     }
     for (const id of referrers) await writeCardIndex(tx, types, id);
+    // Keep sample items still in use, including by deleted (restorable) fields, which the index leaves out.
     await tx.execute(
       `DELETE FROM choice_item WHERE is_sample = 1
-         AND key NOT IN (SELECT key FROM card_index WHERE key IS NOT NULL)`,
+         AND key NOT IN (SELECT key FROM card_index WHERE key IS NOT NULL)
+         AND NOT EXISTS (SELECT 1 FROM card WHERE instr(card.data, '"' || choice_item.key || '"') > 0)`,
     );
     return { deleted: ids.length };
   });

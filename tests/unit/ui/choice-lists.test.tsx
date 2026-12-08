@@ -119,3 +119,40 @@ describe('fresh counts', () => {
     await waitFor(() => expect(screen.getByTestId('types-row-tank')).toHaveTextContent('1 card'));
   });
 });
+
+describe('merge and saved filters', () => {
+  it('an open smart collection follows a merge', async () => {
+    const { repos } = await makeTestRepos();
+    const henschel = await repos.choices.quickAdd('manufacturers', 'Henschel');
+    const sohn = await repos.choices.quickAdd('manufacturers', 'Henschel & Sohn');
+    await repos.cards.create({ typeKey: 'tank', name: 'Tiger I', data: { manufacturers: { v: [sohn.key] } } });
+    const smart = await repos.smart.save('Henschel tanks', { conditions: [{ kind: 'choice', paths: ['manufacturers'], anyOf: [sohn.key] }], sort: { path: '$name', dir: 'asc' } });
+    const { user } = await renderApp(`/smart/${smart.id}`, repos);
+    await waitFor(() => expect(screen.getByTestId('result-count')).toHaveTextContent('1 card'));
+    await user.click(screen.getByTestId('nav-settings'));
+    await user.click(await screen.findByTestId('settings-lists-link'));
+    await user.click(await screen.findByTestId('lists-row-manufacturers'));
+    await user.click(await screen.findByTestId(`merge-item-${sohn.key}`));
+    const dialog = await screen.findByRole('alertdialog');
+    await user.selectOptions(within(dialog).getByTestId('merge-target'), henschel.key);
+    await within(dialog).findByTestId('merge-impact');
+    await user.click(within(dialog).getByTestId('confirm-merge'));
+    await waitFor(() => expect(screen.queryByTestId(`item-row-${sohn.key}`)).toBeNull());
+    await user.click(screen.getByTestId(`nav-smart-${smart.id}`));
+    await waitFor(() => expect(screen.getByTestId('result-count')).toHaveTextContent('1 card'));
+  });
+});
+
+describe('merge dialog waits for its count', () => {
+  it('keeps Merge disabled until the number of changed cards is known', async () => {
+    const { repos } = await makeTestRepos();
+    const a = await repos.choices.quickAdd('manufacturers', 'Henschel');
+    const b = await repos.choices.quickAdd('manufacturers', 'Henschel & Sohn');
+    repos.choices.removalImpact = () => new Promise(() => {});
+    const { user } = await renderApp('/settings/lists/manufacturers', repos);
+    await user.click(await screen.findByTestId(`merge-item-${b.key}`));
+    const dialog = await screen.findByRole('alertdialog');
+    await user.selectOptions(within(dialog).getByTestId('merge-target'), a.key);
+    expect(within(dialog).getByTestId('confirm-merge')).toBeDisabled();
+  });
+});
