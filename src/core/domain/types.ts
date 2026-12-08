@@ -34,10 +34,17 @@ export type NumberConfig = {
   unit: Record<UnitSystem, string>;
   precision?: number;
   min?: number;
+  /** Which way wins in a comparison; absent means no winner. */
+  better?: 'higher' | 'lower';
 };
 export type ChoiceConfig = { list?: string; listByType?: 'roles'; multi?: boolean };
 export type ReferenceConfig = { targetTypes: string[]; multi?: boolean; quickCreate?: boolean };
-export type RowsConfig = { columns: ColumnDef[] };
+/** How a rows field is compared across cards (Phase 6 Round A design §6.1). */
+export type RowsCompare =
+  | { match: string; value: string; detail?: string[] }
+  | { follow: string }
+  | { best: { rows: string; by: string[]; value: string; label: string } };
+export type RowsConfig = { columns: ColumnDef[]; compare?: RowsCompare };
 export type CalculatorKey = 'effectiveArmor' | 'powerToWeight' | 'wingLoading' | 'thrustToWeight';
 export type ComputedConfig = {
   calculator: CalculatorKey;
@@ -45,6 +52,7 @@ export type ComputedConfig = {
   quantity: Quantity;
   unit: Record<UnitSystem, string>;
   precision?: number;
+  better?: 'higher' | 'lower';
 };
 export type FieldConfig =
   | TextConfig

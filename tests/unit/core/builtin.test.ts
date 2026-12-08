@@ -107,6 +107,37 @@ describe('units of built-in fields', () => {
   });
 });
 
+describe('comparison rules', () => {
+  const rulesOf = (typeKey: string, path: string) => col(typeKey, path).config as { better?: string; compare?: unknown };
+
+  it('lines armor up by zone, follows the main gun and takes the best round per distance', () => {
+    expect(rulesOf('tank', 'armor').compare).toEqual({ match: 'zone', value: 'effective', detail: ['thickness', 'angle'] });
+    expect(rulesOf('tank', 'main_guns').compare).toEqual({ follow: 'gun' });
+    expect(rulesOf('gun', 'ammunition').compare)
+      .toEqual({ best: { rows: 'penetration', by: ['distance', 'plate_angle'], value: 'penetration', label: 'ammo_type' } });
+  });
+
+  it('marks which way is better', () => {
+    const higher: [string, string][] = [
+      ['tank', 'rating'], ['tank', 'ammo_stowage'], ['tank', 'power_to_weight'], ['tank', 'speed_road'], ['tank', 'speed_offroad'],
+      ['tank', 'range_road'], ['tank', 'range_offroad'], ['tank', 'armor.thickness'], ['tank', 'armor.effective'],
+      ['tank', 'armor.rhae_ke'], ['tank', 'armor.rhae_ce'],
+      ['aircraft', 'max_payload'], ['aircraft', 'hardpoints'], ['aircraft', 'max_speed'], ['aircraft', 'ceiling'], ['aircraft', 'range'],
+      ['aircraft', 'ferry_range'], ['aircraft', 'combat_radius'], ['aircraft', 'climb_rate'], ['aircraft', 'thrust_to_weight'],
+      ['aircraft', 'power_to_weight'],
+      ['gun', 'caliber'], ['gun', 'barrel_calibers'], ['gun', 'rate_of_fire'], ['gun', 'ammunition.muzzle_velocity'],
+      ['gun', 'ammunition.penetration.penetration'],
+      ['engine', 'power'], ['engine', 'thrust_dry'], ['engine', 'thrust_ab'],
+    ];
+    for (const [t, p] of higher) expect(rulesOf(t, p).better, `${t}.${p}`).toBe('higher');
+    expect(rulesOf('tank', 'ground_pressure').better).toBe('lower');
+    expect(rulesOf('aircraft', 'wing_loading').better).toBe('lower');
+    for (const [t, p] of [['tank', 'combat_weight'], ['tank', 'crew'], ['aircraft', 'mtow'], ['tank', 'armor.angle'], ['tank', 'number_built']] as const) {
+      expect(rulesOf(t, p).better, `${t}.${p}`).toBeUndefined();
+    }
+  });
+});
+
 describe('installBuiltins', () => {
   let db: SqlDriver;
   beforeAll(async () => {

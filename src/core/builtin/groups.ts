@@ -68,7 +68,7 @@ export const SHARED_GROUPS: BuiltinGroup[] = [
     fields: [
       multiText('strengths', 'Strengths'),
       multiText('weaknesses', 'Weaknesses'),
-      num('rating', 'My rating (0–10)', 'count', { precision: 1, help: '0 to 10, half steps allowed' }),
+      num('rating', 'My rating (0–10)', 'count', { precision: 1, help: '0 to 10, half steps allowed', better: 'higher' }),
       rich('personal_notes', 'Personal notes'),
     ],
   },
