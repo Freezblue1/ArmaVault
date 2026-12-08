@@ -57,7 +57,7 @@ export const AIRCRAFT_GROUPS: BuiltinGroup[] = [
       num('range', 'Range', 'km'),
       num('ferry_range', 'Ferry range', 'km'),
       num('combat_radius', 'Combat radius', 'km'),
-      num('climb_rate', 'Climb rate', 'm_s'),
+      num('climb_rate', 'Climb rate', 'm_s', { quantity: 'climb_rate' }),
       computed('wing_loading', 'Wing loading', 'wingLoading', { mass: 'loaded_weight', wingArea: 'wing_area' }, 'kg_m2', 1,
         { help: 'Loaded weight ÷ wing area' }),
       computed('thrust_to_weight', 'Thrust-to-weight', 'thrustToWeight', { engines: 'engines', mass: 'loaded_weight' }, 'count', 2,

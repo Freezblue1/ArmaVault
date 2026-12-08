@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { UNITS, fromSI, toSI } from '../../../src/core/units/units';
 import { formatQuantity, parseNumberInput } from '../../../src/core/units/format';
+import { DEFAULT_UNIT_PREFS, displayUnit, sanitizeUnitPrefs } from '../../../src/core/units/prefs';
 
 describe('unit conversion', () => {
   it('converts power between metric hp and kW', () => {
@@ -63,4 +64,37 @@ describe('parseNumberInput', () => {
     expect(parseNumberInput('')).toHaveProperty('error');
     expect(parseNumberInput('1.2.3')).toHaveProperty('error');
   });
+});
+
+describe('displayUnit', () => {
+  const armor = { quantity: 'length' as const, unit: { metric: 'mm', imperial: 'in' } };
+  const power = { quantity: 'power' as const, unit: { metric: 'hp_metric', imperial: 'hp_mech' } };
+  const ptw = { quantity: 'power_to_weight' as const, unit: { metric: 'hp_t', imperial: 'hp_short_ton' } };
+  it('follows the system', () => {
+    expect(displayUnit(armor, DEFAULT_UNIT_PREFS)).toBe('mm');
+    expect(displayUnit(armor, { system: 'imperial', overrides: {} })).toBe('in');
+  });
+  it('applies a per-quantity override in either system', () => {
+    expect(displayUnit(power, { system: 'imperial', overrides: { power: 'kW' } })).toBe('kW');
+    expect(displayUnit(armor, { system: 'metric', overrides: { power: 'kW' } })).toBe('mm');
+  });
+  it('shows power-to-weight in kW/t when power is overridden to kW', () => {
+    expect(displayUnit(ptw, { system: 'metric', overrides: { power: 'kW' } })).toBe('kW_t');
+    expect(displayUnit(ptw, { system: 'imperial', overrides: { power: 'hp_metric' } })).toBe('hp_short_ton');
+  });
+});
+
+describe('sanitizeUnitPrefs', () => {
+  it('keeps valid values and drops the rest', () => {
+    expect(sanitizeUnitPrefs({ system: 'imperial', overrides: { speed: 'kn', power: 'furlongs', mass: 't' } }))
+      .toEqual({ system: 'imperial', overrides: { speed: 'kn' } });
+    expect(sanitizeUnitPrefs('garbage')).toEqual(DEFAULT_UNIT_PREFS);
+    expect(sanitizeUnitPrefs({ system: 'cubits' })).toEqual(DEFAULT_UNIT_PREFS);
+  });
+});
+
+it('converts yards, feet per second and kW/t', () => {
+  expect(toSI(500, 'yd')).toBeCloseTo(457.2);
+  expect(fromSI(780, 'ft_s')).toBeCloseTo(2559.06, 2);
+  expect(formatQuantity(20, 'kW_t')).toBe('20 kW/t');
 });

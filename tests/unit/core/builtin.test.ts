@@ -86,6 +86,27 @@ describe('built-in definitions', () => {
   });
 });
 
+/** A column by dotted path inside a type, e.g. col('gun', 'ammunition.penetration.distance'). */
+function col(typeKey: string, path: string): ColumnDef {
+  let cols = fieldsOf(typeKey);
+  let found: ColumnDef | undefined;
+  for (const key of path.split('.')) {
+    found = cols.find((c) => c.key === key);
+    if (!found) throw new Error(`${typeKey}: no ${path}`);
+    cols = isRowsConfig(found.config) ? found.config.columns : [];
+  }
+  return found!;
+}
+
+describe('units of built-in fields', () => {
+  it('gives velocity, climb rate and penetration distance their own units', () => {
+    expect(col('gun', 'ammunition.muzzle_velocity').config).toMatchObject({ quantity: 'velocity', unit: { metric: 'm_s', imperial: 'ft_s' } });
+    expect(col('aircraft', 'climb_rate').config).toMatchObject({ quantity: 'climb_rate', unit: { metric: 'm_s', imperial: 'ft_min' } });
+    expect(col('gun', 'ammunition.penetration.distance').config).toMatchObject({ quantity: 'length', unit: { metric: 'm', imperial: 'yd' } });
+    expect(col('tank', 'speed_road').config).toMatchObject({ quantity: 'speed', unit: { metric: 'km_h', imperial: 'mph' } });
+  });
+});
+
 describe('installBuiltins', () => {
   let db: SqlDriver;
   beforeAll(async () => {

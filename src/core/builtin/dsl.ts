@@ -1,7 +1,7 @@
-import { UNITS } from '../units/units';
+import { UNITS, imperialOf } from '../units/units';
 import { slug } from '../text';
 import type {
-  CalculatorKey, CardCategory, ChoiceConfig, ColumnDef, NumberConfig, ReferenceConfig, UnitSystem,
+  CalculatorKey, CardCategory, ChoiceConfig, ColumnDef, NumberConfig, Quantity, ReferenceConfig, UnitSystem,
 } from '../domain/types';
 
 export type BuiltinChoiceList = {
@@ -21,17 +21,10 @@ export type BuiltinType = {
   groups: string[];
 };
 
-/** Metric display unit → imperial counterpart (§7.3). */
-const IMPERIAL: Record<string, string> = {
-  mm: 'in', m: 'ft', km: 'mi', kg: 'lb', t: 'short_ton', hp_metric: 'hp_mech', kW: 'hp_mech',
-  kN: 'lbf', km_h: 'mph', kg_cm2: 'psi', m_s: 'ft_min', m2: 'ft2', L: 'gal_us', deg: 'deg',
-  hp_t: 'hp_short_ton', kg_m2: 'lb_ft2', rpm: 'rpm', count: 'count',
-};
-
-function units(metric: string): Record<UnitSystem, string> {
-  const imperial = IMPERIAL[metric];
-  if (!UNITS[metric] || !imperial) throw new Error(`No unit mapping for ${metric}`);
-  return { metric, imperial };
+function units(metric: string, imperial?: string): Record<UnitSystem, string> {
+  if (!UNITS[metric]) throw new Error(`Unknown unit ${metric}`);
+  if (imperial && !UNITS[imperial]) throw new Error(`Unknown unit ${imperial}`);
+  return { metric, imperial: imperial ?? imperialOf(metric) };
 }
 
 type Opts = { help?: string };
@@ -48,16 +41,18 @@ export const rich = (key: string, label: string, o: Opts = {}): ColumnDef => ({
   key, label, kind: 'rich_text', config: {}, ...(o.help ? { help: o.help } : {}),
 });
 
+type UnitOpts = { quantity?: Quantity; imperial?: string };
+
 export const num = (
-  key: string, label: string, unit: string, o: Opts & { precision?: number; min?: number } = {},
+  key: string, label: string, unit: string, o: Opts & UnitOpts & { precision?: number; min?: number } = {},
 ): ColumnDef => {
-  const config: NumberConfig = { quantity: UNITS[unit]!.quantity, unit: units(unit), min: o.min ?? 0 };
+  const config: NumberConfig = { quantity: o.quantity ?? UNITS[unit]!.quantity, unit: units(unit, o.imperial), min: o.min ?? 0 };
   if (o.precision !== undefined) config.precision = o.precision;
   return { key, label, kind: 'number', config, ...(o.help ? { help: o.help } : {}) };
 };
 
-export const range = (key: string, label: string, unit: string, o: Opts = {}): ColumnDef => ({
-  key, label, kind: 'range', config: { quantity: UNITS[unit]!.quantity, unit: units(unit), min: 0 },
+export const range = (key: string, label: string, unit: string, o: Opts & UnitOpts = {}): ColumnDef => ({
+  key, label, kind: 'range', config: { quantity: o.quantity ?? UNITS[unit]!.quantity, unit: units(unit, o.imperial), min: 0 },
   ...(o.help ? { help: o.help } : {}),
 });
 

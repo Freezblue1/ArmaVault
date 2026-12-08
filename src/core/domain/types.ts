@@ -16,6 +16,7 @@ export type Quantity =
   | 'force'
   | 'speed'
   | 'climb_rate'
+  | 'velocity'
   | 'pressure'
   | 'area'
   | 'volume'

@@ -14,9 +14,9 @@ export const GUN_GROUPS: BuiltinGroup[] = [
         text('name', 'Name'),
         choice('ammo_type', 'Type', 'ammo_types'),
         num('projectile_mass', 'Projectile mass', 'kg'),
-        num('muzzle_velocity', 'Muzzle velocity', 'm_s'),
+        num('muzzle_velocity', 'Muzzle velocity', 'm_s', { quantity: 'velocity', imperial: 'ft_s' }),
         rows('penetration', 'Penetration', [
-          num('distance', 'Distance', 'm'),
+          num('distance', 'Distance', 'm', { imperial: 'yd' }),
           num('plate_angle', 'Plate angle', 'deg'),
           num('penetration', 'Penetration', 'mm'),
           text('notes', 'Notes'),
