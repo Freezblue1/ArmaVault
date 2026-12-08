@@ -279,7 +279,7 @@
   - `it('deleting an unused item is a plain delete; an item in use offers merge first')`: `delete-impact` "Used by 1 card." with `delete-merge-instead` and `confirm-remove-item` ("Remove from 1 card").
   - `it('creates a list and deletes an unused owner list')`; built-in lists show no `delete-list`.
 - [ ] **Step 2: Run** `npx vitest run tests/unit/ui/choice-lists.test.tsx` — Expected: FAIL.
-- [ ] **Step 3: Implement.**
+- [ ] **Step 3: Implement.** The usage count is a link to the library filtered on that item (`{kind:'choice', paths:<the list's top-level paths>, anyOf:[key]}`, all types) when the list has a top-level path; plain text otherwise (spec §8.1).
 - [ ] **Step 4: Run** the file, full suite, typecheck, lint — Expected: PASS.
 - [ ] **Step 5: Commit** `feat(ui): choice list editor with merge`.
 
