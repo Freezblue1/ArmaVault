@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { buildComparison, filterRows } from '../../core/compare/build';
 import { compareInput, loadCompareData, parseCompareIds } from '../../core/compare/load';
 import { MAX_COMPARED } from '../../core/repo';
-import { useUnitPrefs } from '../queries';
+import { invalidateOrganize, useUnitPrefs } from '../queries';
+import { ViewActions } from '../library/ViewActions';
 import { useRepos } from '../repo-context';
 import { CompareTable } from './CompareTable';
 
@@ -36,6 +37,40 @@ function useViewOptions(): [ViewOptions, (o: ViewOptions) => void] {
   }];
 }
 
+/** "Save comparison": asks for a name inline; Enter or leaving the box saves, Escape cancels. */
+function SaveComparison(props: { onSave: (name: string) => Promise<void> }) {
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const commit = async () => {
+    const clean = name.trim();
+    setOpen(false);
+    setName('');
+    if (!clean) return;
+    try {
+      await props.onSave(clean);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  };
+  if (open) {
+    return (
+      <input className="input smart-input" autoFocus data-testid="compare-save-name" aria-label="Comparison name" placeholder="Name this comparison"
+        value={name} onChange={(e) => setName(e.target.value)} onBlur={() => void commit()}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') void commit();
+          if (e.key === 'Escape') setOpen(false);
+        }} />
+    );
+  }
+  return (
+    <>
+      <button type="button" className="btn btn-quiet" data-testid="compare-save" onClick={() => { setError(null); setOpen(true); }}>Save comparison</button>
+      {error && <span className="field-error" role="alert">{error}</span>}
+    </>
+  );
+}
+
 /** Compares up to four cards: `#/compare?cards=a,b` (unsaved) or `#/compare/<id>` (saved). */
 export function ComparePage() {
   const repos = useRepos();
@@ -46,20 +81,50 @@ export function ComparePage() {
   const units = useUnitPrefs();
   const [options, setOptions] = useViewOptions();
 
-  const ids = useMemo(() => parseCompareIds(params.get('cards')), [params]);
+  const client = useQueryClient();
+  const saved = useQuery({
+    queryKey: ['organize', 'comparisons', 'one', savedId],
+    queryFn: () => repos.comparisons.get(savedId!),
+    enabled: Boolean(savedId),
+  });
+  const savedIds = saved.data?.cardIds;
+  const ids = useMemo(() => (savedId ? savedIds ?? [] : parseCompareIds(params.get('cards'))), [savedId, savedIds, params]);
   const data = useQuery({ queryKey: ['cards', 'compare', ids], queryFn: () => loadCompareData(repos, ids) }).data;
   const model = useMemo(() => (data ? filterRows(buildComparison(compareInput(data, units)), options) : null), [data, units, options]);
   const focusAdd = Boolean((location.state as { focusAdd?: boolean } | null)?.focusAdd);
 
   const setIds = (next: string[]) => {
-    void navigate(`/compare?cards=${next.slice(0, MAX_COMPARED).join(',')}`, { replace: true });
+    const kept = next.slice(0, MAX_COMPARED);
+    if (!savedId) {
+      void navigate(`/compare?cards=${kept.join(',')}`, { replace: true });
+      return;
+    }
+    if (!kept.length) return;
+    void repos.comparisons.setCards(savedId, kept).then(() => invalidateOrganize(client));
+  };
+  const save = async (name: string) => {
+    const created = await repos.comparisons.create(name, shownIds);
+    await invalidateOrganize(client);
+    void navigate(`/compare/${created.id}`, { replace: true });
   };
   const shown = data?.cards ?? [];
+  const shownIds = shown.map((c) => c.id);
+
+  if (savedId && saved.isSuccess && !saved.data) {
+    return <div className="compare-page" data-testid="compare-page"><p className="hint">This comparison was deleted.</p></div>;
+  }
 
   return (
     <div className="compare-page" data-testid="compare-page" data-saved={savedId ? 'true' : undefined}>
       <header className="compare-toolbar">
-        <h1 className="library-title">Compare</h1>
+        <h1 className="library-title">{saved.data?.name ?? 'Compare'}</h1>
+        {savedId && saved.data ? (
+          <ViewActions name={saved.data.name} what="comparison"
+            onRename={async (n) => { await repos.comparisons.rename(savedId, n); await invalidateOrganize(client); }}
+            onDelete={async () => { await repos.comparisons.remove(savedId); await invalidateOrganize(client); void navigate('/'); }} />
+        ) : (
+          shownIds.length > 0 && <SaveComparison onSave={save} />
+        )}
         <label className="toolbar-field">
           <input type="checkbox" data-testid="compare-hide-empty" checked={options.hideEmpty}
             onChange={(e) => setOptions({ ...options, hideEmpty: e.target.checked })} />
@@ -74,8 +139,8 @@ export function ComparePage() {
       {data && shown.length < 2 && <p className="hint" data-testid="compare-empty-hint">Add a card to compare.</p>}
       {data && model && (
         <CompareTable data={data} model={model} focusAdd={focusAdd}
-          onRemove={(id) => setIds(shown.map((c) => c.id).filter((x) => x !== id))}
-          onAdd={(id) => setIds([...shown.map((c) => c.id), id])} />
+          onRemove={(id) => setIds(shownIds.filter((x) => x !== id))}
+          onAdd={(id) => setIds([...shownIds, id])} />
       )}
     </div>
   );

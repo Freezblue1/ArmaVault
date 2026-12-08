@@ -4,6 +4,7 @@ import { renderApp } from './render';
 import { makeTestRepos } from '../../helpers/test-db';
 import { DEFAULT_QUERY, encodeQuery } from '../../../src/ui/library/useLibraryQuery';
 import type { Repositories } from '../../../src/core/repo';
+import { loadSamples } from '../../../src/core/sample/sample-loader';
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -111,5 +112,70 @@ describe('comparison page', () => {
     expect(screen.getByTestId('compare-hide-empty')).toBeChecked();
     await user.click(screen.getByTestId('compare-differences'));
     expect(screen.getByTestId('compare-differences')).toBeChecked();
+  });
+});
+
+describe('saved comparisons', () => {
+  it('saves a comparison, lists it in the sidebar and reopens it', async () => {
+    const { repos } = await makeTestRepos();
+    const { tiger, t34 } = await tanks(repos);
+    const { user } = await renderApp(`/compare?cards=${tiger.id},${t34.id}`, repos);
+    await screen.findByTestId('compare-row-armor.hull_upper_front');
+    await user.click(screen.getByTestId('compare-save'));
+    await user.type(screen.getByTestId('compare-save-name'), 'Tiger vs T-34{Enter}');
+    await waitFor(async () => expect(await repos.comparisons.list()).toHaveLength(1));
+    const [saved] = await repos.comparisons.list();
+    expect(saved).toMatchObject({ name: 'Tiger vs T-34', cardIds: [tiger.id, t34.id] });
+    const nav = await screen.findByTestId(`nav-comparison-${saved!.id}`);
+    expect(nav).toHaveTextContent('Tiger vs T-34');
+    expect(await screen.findByTestId('compare-page')).toHaveAttribute('data-saved', 'true');
+    expect(screen.queryByTestId('compare-save')).toBeNull();
+
+    await user.click(screen.getByTestId('nav-library'));
+    await user.click(await screen.findByTestId(`nav-comparison-${saved!.id}`));
+    await waitFor(() => expect(columns()).toEqual([tiger.id, t34.id]));
+  });
+
+  it('saves column changes on a saved comparison right away', async () => {
+    const { repos } = await makeTestRepos();
+    const { tiger, t34 } = await tanks(repos);
+    const c = await repos.comparisons.create('Pair', [tiger.id, t34.id]);
+    const { user } = await renderApp(`/compare/${c.id}`, repos);
+    await waitFor(() => expect(columns()).toEqual([tiger.id, t34.id]));
+    await user.click(screen.getByTestId(`compare-remove-${t34.id}`));
+    await waitFor(async () => expect((await repos.comparisons.get(c.id))!.cardIds).toEqual([tiger.id]));
+    await waitFor(() => expect(columns()).toEqual([tiger.id]));
+  });
+
+  it('renames and deletes a saved comparison', async () => {
+    const { repos } = await makeTestRepos();
+    const { tiger, t34 } = await tanks(repos);
+    const c = await repos.comparisons.create('Pair', [tiger.id, t34.id]);
+    const { user } = await renderApp(`/compare/${c.id}`, repos);
+    await user.click(await screen.findByTestId('rename-view'));
+    const input = screen.getByTestId('rename-view-input');
+    await user.clear(input);
+    await user.type(input, 'Heavy vs medium{Enter}');
+    await waitFor(() => expect(screen.getByTestId(`nav-comparison-${c.id}`)).toHaveTextContent('Heavy vs medium'));
+    await user.click(screen.getByTestId('delete-view'));
+    await user.click(screen.getByTestId('confirm-delete-view'));
+    await waitFor(() => expect(screen.queryByTestId(`nav-comparison-${c.id}`)).toBeNull());
+    expect(await screen.findByTestId('result-count')).toBeInTheDocument();
+    expect(await repos.comparisons.get(c.id)).toBeNull();
+  });
+
+  it('shows a deleted card greyed and skips a purged one', async () => {
+    const { repos, db } = await makeTestRepos();
+    const { tiger, t34 } = await tanks(repos);
+    await loadSamples(repos, db);
+    const sample = (await repos.cards.list({ typeKeys: ['tank'] })).find((x) => x.name === 'Panther Ausf. A')!;
+    const c = await repos.comparisons.create('Three', [tiger.id, t34.id, sample.id]);
+    await repos.cards.softDelete(t34.id);
+    await repos.maintenance.deleteSamples();
+    await renderApp(`/compare/${c.id}`, repos);
+    await waitFor(() => expect(columns()).toEqual([tiger.id, t34.id]));
+    const col = screen.getByTestId(`compare-col-${t34.id}`);
+    expect(col).toHaveAttribute('data-deleted', 'true');
+    expect(col).toHaveTextContent('T-34 (deleted)');
   });
 });

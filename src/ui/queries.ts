@@ -111,6 +111,11 @@ export function useSmartCollections() {
   return useQuery({ queryKey: ['organize', 'smart'], queryFn: () => repos.smart.list() });
 }
 
+export function useComparisons() {
+  const repos = useRepos();
+  return useQuery({ queryKey: ['organize', 'comparisons'], queryFn: () => repos.comparisons.list() });
+}
+
 export function useTags() {
   const repos = useRepos();
   return useQuery({ queryKey: ['organize', 'tags'], queryFn: () => repos.tags.list() });

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { NavLink, useNavigate } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { invalidateOrganize, useCollections, useSmartCollections, useTags } from '../queries';
+import { invalidateOrganize, useCollections, useSmartCollections, useTags, useComparisons } from '../queries';
 import { useRepos } from '../repo-context';
 import { NewCardDialog } from './NewCardDialog';
 
@@ -53,6 +53,7 @@ export function Sidebar() {
   const collections = useCollections().data ?? [];
   const smart = useSmartCollections().data ?? [];
   const tags = useTags().data ?? [];
+  const comparisons = useComparisons().data ?? [];
 
   return (
     <nav className="sidebar" aria-label="Library navigation">
@@ -90,6 +91,18 @@ export function Sidebar() {
             {smart.map((s) => (
               <li key={s.id}>
                 <NavLink to={`/smart/${s.id}`} className="nav-link" data-testid={`nav-smart-${s.id}`}>{s.name}</NavLink>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        <section aria-label="Comparisons">
+          <h2 className="sidebar-heading">Comparisons</h2>
+          {comparisons.length === 0 && <p className="sidebar-empty">Save a comparison to keep it here.</p>}
+          <ul className="card-links">
+            {comparisons.map((c) => (
+              <li key={c.id}>
+                <NavLink to={`/compare/${c.id}`} className="nav-link" data-testid={`nav-comparison-${c.id}`}>{c.name}</NavLink>
               </li>
             ))}
           </ul>
