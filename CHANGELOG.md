@@ -3,6 +3,30 @@
 All notable changes to Armory Codex are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] — Phase 6, Round A: Comparison, units and theme
+
+### Added
+- Compare 2 to 4 cards side by side. Tick them in the library and press **Compare**, or use
+  **Compare with…** on a card page; add a card from the extra column, remove one with ×. In each row the
+  better value is tinted and starred (higher or lower, whichever is better for that spec: ground pressure
+  and wing loading count lower as better; ties are all marked, and a value only one card has is not).
+  Armor is lined up by zone and compared on effective thickness, with the plate and angle underneath.
+  The main gun is followed to its own card: calibre, barrel length and, for each distance (and plate
+  angle, where given), the best round's penetration with its type, e.g. "185 mm · APCBC". Cards of
+  different types share the rows they have in common; the others show "—".
+- **Hide empty rows** (on by default) and **Differences only**, remembered between visits.
+- **Save comparison** gives it a name and a place in the sidebar under Comparisons. A saved comparison
+  keeps your column changes as you make them, and can be renamed or deleted from its page. A card moved
+  to the Trash stays in its column greyed out as "(deleted)"; a card that is gone for good is left out.
+- **Settings → Units**: metric or imperial, plus a unit of your choice for power, speed, thrust and
+  ground pressure that overrides the system (e.g. imperial with kW). It applies everywhere: cards,
+  library tiles and table, filters, annotation labels and comparisons. Distances in penetration tables
+  show in yards and muzzle velocity in ft/s in imperial. Values are still stored in metric.
+- **Settings → Appearance**: Light, Dark or Follow Windows (the default, which follows Windows as it
+  changes). The app opens in the last theme used without a light flash.
+- Sample data: Tiger II and T-34 (1941) gain turret front armor, and their guns (8.8 cm KwK 43 and 76 mm
+  F-34) gain a round with penetration at 500 m and 1000 m, so the comparison has something to show.
+
 ## [0.5.0] - 2026-12-04 — Phase 5: Media, annotation, sources and citations
 
 ### Added
