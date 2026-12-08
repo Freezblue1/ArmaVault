@@ -132,6 +132,7 @@ function DeleteButton(props: { card: Card }) {
 
 function CardBody(props: { card: Card; type: CardType }) {
   const { card, type } = props;
+  const navigate = useNavigate();
   const units = useUnitPrefs();
   const setField = useSetField(card.id);
   const nations = useChoices('nations').data ?? [];
@@ -165,6 +166,9 @@ function CardBody(props: { card: Card; type: CardType }) {
             <button type="button" className="btn btn-quiet" data-testid="toggle-hide-empty" aria-pressed={hideEmpty}
               onClick={() => setHideEmpty((h) => !h)}>
               Hide empty fields
+            </button>
+            <button type="button" className="btn btn-quiet" data-testid="card-edit-type" onClick={() => void navigate(`/settings/types/${type.key}`)}>
+              Edit {type.name} fields…
             </button>
             <DeleteButton card={card} />
           </div>

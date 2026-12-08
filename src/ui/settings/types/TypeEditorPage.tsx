@@ -7,6 +7,10 @@ import { invalidateTypes, useCardType } from '../../queries';
 import { TYPE_ICONS, TYPE_ICON_NAMES, TypeIcon } from '../../icons';
 import { SectionList } from './SectionList';
 import { FieldList } from './FieldList';
+import { FieldForm } from './FieldForm';
+import { TileFigures } from './TileFigures';
+import { TypePreview } from './TypePreview';
+import type { FieldDef } from '../../../core/domain/types';
 
 /** A text box that saves when it loses focus (or on Enter), if its value changed. */
 function CommitInput(props: { value: string; testId: string; label: string; onCommit: (v: string) => Promise<void> }) {
@@ -108,6 +112,7 @@ function TypeBody(props: { type: CardType }) {
   const { type } = props;
   const repos = useRepos();
   const [selected, setSelected] = useState<string | undefined>(type.groups[0]?.key);
+  const [editing, setEditing] = useState<{ field: FieldDef | null } | null>(null);
   const sharing = useQuery({
     queryKey: ['types', 'sharing', type.key, type.groups.map((g) => g.key)],
     queryFn: async () => Object.fromEntries(await Promise.all(type.groups.map(async (g) => [g.key, await repos.typeEdit.typesUsingSection(g.key)] as const))),
@@ -118,12 +123,18 @@ function TypeBody(props: { type: CardType }) {
   const sharedWith = Object.fromEntries(Object.entries(sharing.data ?? {}).map(([k, ts]) => [k, ts.filter((t) => t.key !== type.key).map((t) => t.name)]));
   return (
     <div className="type-body">
-      <SectionList type={type} selected={group?.key} onSelect={setSelected} sharedWith={sharedWith} />
+      <SectionList type={type} selected={group?.key} onSelect={(k) => { setSelected(k); setEditing(null); }} sharedWith={sharedWith} />
       {group && (
-        <FieldList key={group.key} type={type} group={group} usedBy={users.length ? users.map((t) => t.key) : [type.key]}
-          heading={others.length
-            ? <h2 className="panel-title" data-testid="section-shared-note">{group.label} — also on {others.join(', ')}</h2>
-            : <h2 className="panel-title">{group.label} — only on {type.name}</h2>} />
+        <div className="field-column">
+          <FieldList key={group.key} type={type} group={group} usedBy={users.length ? users.map((t) => t.key) : [type.key]}
+            onEdit={(field) => setEditing({ field })}
+            heading={others.length
+              ? <h2 className="panel-title" data-testid="section-shared-note">{group.label} — also on {others.join(', ')}</h2>
+              : <h2 className="panel-title">{group.label} — only on {type.name}</h2>} />
+          {editing && (
+            <FieldForm key={editing.field?.id ?? `new-${group.key}`} groupKey={group.key} field={editing.field} onDone={() => setEditing(null)} />
+          )}
+        </div>
       )}
     </div>
   );
@@ -133,6 +144,7 @@ function TypeBody(props: { type: CardType }) {
 export function TypeEditorPage() {
   const { key = '' } = useParams();
   const type = useCardType(key);
+  const [tab, setTab] = useState<'fields' | 'preview'>('fields');
   return (
     <div className="settings type-editor">
       <p className="crumbs">
@@ -142,9 +154,16 @@ export function TypeEditorPage() {
       {type.isError && <p className="empty-main">This card type doesn’t exist (it may have been deleted).</p>}
       {type.data && (
         <>
-          <h1 className="library-title">{type.data.name}</h1>
+          <div className="type-title-row">
+            <h1 className="library-title">{type.data.name}</h1>
+            <div className="tabs" role="tablist">
+              <button type="button" role="tab" className="btn btn-quiet" data-testid="type-tab-fields" aria-selected={tab === 'fields'} onClick={() => setTab('fields')}>Fields</button>
+              <button type="button" role="tab" className="btn btn-quiet" data-testid="type-tab-preview" aria-selected={tab === 'preview'} onClick={() => setTab('preview')}>Preview</button>
+            </div>
+          </div>
           <TypeHeader key={type.data.key} type={type.data} />
-          <TypeBody key={`body-${type.data.key}`} type={type.data} />
+          <TileFigures type={type.data} />
+          {tab === 'fields' ? <TypeBody key={`body-${type.data.key}`} type={type.data} /> : <TypePreview type={type.data} />}
         </>
       )}
     </div>
