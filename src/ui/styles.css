@@ -16,6 +16,8 @@
   --olive-deep: #36431a;
   --signal: #e6b40c;     /* focus ring, selection marker */
   --alert: #9c2f22;      /* errors, delete */
+  --best-bg: #e9efd8;    /* comparison winner */
+  --best-ink: #36431a;
   --font-body: "Public Sans Variable", "Segoe UI", system-ui, sans-serif;
   --font-plate: "Big Shoulders Stencil Display Variable", "Bahnschrift", "Arial Narrow", sans-serif;
   --step--1: 0.8125rem;
@@ -459,3 +461,28 @@ polyline.annot-draft { fill: none; }
 /* ---------- settings: units ---------- */
 .settings-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: 0.5rem 1rem; margin-top: 0.5rem; }
 .settings-grid .toolbar-field { display: flex; flex-direction: column; gap: 0.25rem; }
+
+/* ---------- comparison ---------- */
+.compare-page { padding: 1.25rem 1.5rem 2rem; }
+.compare-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1.25rem; margin-bottom: 0.75rem; }
+.compare-toolbar .library-title { margin: 0 auto 0 0; }
+.compare-scroll { overflow: auto; max-height: calc(100vh - 8rem); border: 1px solid var(--rivet); background: var(--plate); }
+.compare-table { border-collapse: separate; border-spacing: 0; min-width: 100%; }
+.compare-table th, .compare-table td { padding: 0.375rem 0.625rem; border-bottom: 1px solid var(--rivet); text-align: left; vertical-align: top; }
+.compare-table thead th { position: sticky; top: 0; z-index: 2; background: var(--plate-sunk); }
+.compare-table thead th.compare-corner { left: 0; z-index: 3; }
+.compare-label, .compare-corner { position: sticky; left: 0; z-index: 1; background: var(--plate); font-weight: 600; color: var(--graphite); min-width: 12rem; }
+.compare-head { min-width: 12rem; position: relative; }
+.compare-head.deleted { opacity: 0.6; }
+.compare-cover { display: block; width: 100%; max-width: 10rem; height: 5rem; object-fit: cover; border-radius: 2px; margin-bottom: 0.25rem; }
+.compare-name { display: block; font-weight: 700; padding-right: 1.5rem; }
+.compare-meta { display: block; font-size: var(--step--1); color: var(--graphite); font-weight: 400; }
+.compare-remove { position: absolute; top: 0.25rem; right: 0.25rem; }
+.compare-add-col { min-width: 13rem; }
+.compare-section th { background: var(--plate-sunk); }
+.compare-section-toggle { font: inherit; font-weight: 700; background: none; border: 0; padding: 0; cursor: pointer; color: var(--gunmetal); }
+.compare-cell.best { background: var(--best-bg); color: var(--best-ink); font-weight: 700; }
+.best-mark { margin-left: 0.375rem; color: var(--best-ink); }
+.compare-detail { display: block; font-size: var(--step--1); color: var(--graphite); font-weight: 400; }
+.compare-empty { color: var(--graphite); }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

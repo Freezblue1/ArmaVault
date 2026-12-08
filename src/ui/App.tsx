@@ -14,6 +14,7 @@ import { GraphPage } from './graph/GraphPage';
 import { TimelinePage } from './timeline/TimelinePage';
 import { SourcePage, SourcesPage } from './citations/SourcesPage';
 import { QuickSearch } from './search/QuickSearch';
+import { ComparePage } from './compare/ComparePage';
 import { ServicesProvider, type PlatformServices } from './services';
 
 export function AppProviders(props: { repos: Repositories; services?: PlatformServices; children: ReactNode }) {
@@ -57,6 +58,8 @@ export function AppRoutes() {
         <Route path="tag/:id" element={<TagPage />} />
         <Route path="card/:id" element={<CardView />} />
         <Route path="settings" element={<SettingsView />} />
+        <Route path="compare" element={<ComparePage />} />
+        <Route path="compare/:id" element={<ComparePage />} />
         <Route path="lineage" element={<LineagePage />} />
         <Route path="graph" element={<GraphPage />} />
         <Route path="graph/:layoutId" element={<GraphPage />} />

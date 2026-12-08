@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router';
+import { MAX_COMPARED } from '../../core/repo';
 import { useQueryClient } from '@tanstack/react-query';
 import { invalidateCards, useCollections, useTags } from '../queries';
 import { useRepos } from '../repo-context';
@@ -12,6 +14,8 @@ export function SelectionBar(props: { ids: string[]; clear: () => void; collecti
   const [target, setTarget] = useState('');
   const [tagName, setTagName] = useState('');
   const n = props.ids.length;
+  const navigate = useNavigate();
+  const canCompare = n >= 2 && n <= MAX_COMPARED;
 
   const done = async () => {
     await invalidateCards(client);
@@ -21,6 +25,11 @@ export function SelectionBar(props: { ids: string[]; clear: () => void; collecti
   return (
     <div className="selection-bar" data-testid="selection-bar" role="toolbar" aria-label={`Actions for ${n} selected`}>
       <span className="selection-count">{n} selected</span>
+      <button type="button" className="btn" data-testid="selection-compare" disabled={!canCompare}
+        title={n > MAX_COMPARED ? 'Pick up to 4 cards to compare' : undefined}
+        onClick={() => void navigate(`/compare?cards=${props.ids.join(',')}`)}>
+        Compare
+      </button>
       <label className="toolbar-field">
         Add to
         <select className="input" data-testid="selection-collection" value={target} onChange={(e) => setTarget(e.target.value)}>

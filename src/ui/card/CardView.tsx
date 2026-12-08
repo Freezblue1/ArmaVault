@@ -161,6 +161,7 @@ function CardBody(props: { card: Card; type: CardType }) {
           <div className="card-tools">
             <BackButton />
             <AddToCollection cardId={card.id} />
+            <CompareWith cardId={card.id} />
             <button type="button" className="btn btn-quiet" data-testid="toggle-hide-empty" aria-pressed={hideEmpty}
               onClick={() => setHideEmpty((h) => !h)}>
               Hide empty fields
@@ -187,6 +188,16 @@ function CardBody(props: { card: Card; type: CardType }) {
       <RelatedPanel cardId={card.id} cardName={card.name} />
     </div>
     </CiteNumbers.Provider>
+  );
+}
+
+function CompareWith(props: { cardId: string }) {
+  const navigate = useNavigate();
+  return (
+    <button type="button" className="btn btn-quiet" data-testid="card-compare"
+      onClick={() => void navigate(`/compare?cards=${props.cardId}`, { state: { focusAdd: true } })}>
+      Compare with…
+    </button>
   );
 }
 
