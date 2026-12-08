@@ -13,6 +13,8 @@ import { GraphRepo } from './graph-repo';
 import { TimelineRepo } from './timeline-repo';
 import { SourceRepo } from './source-repo';
 import { MediaRepo } from './media-repo';
+import { SettingsRepo } from './settings-repo';
+import { ComparisonRepo } from './comparison-repo';
 import { NO_MEDIA, type MediaStore } from '../media/store';
 
 export { CardRepo, fieldPathLabel, type ListCardsOptions, type RefLink } from './card-repo';
@@ -29,6 +31,8 @@ export { NO_MEDIA, mediaRelPath, MEDIA_ERRORS, MAX_MEDIA_BYTES, type MediaStore,
 export type { AnnotationShape, LabelText, AnnotationColor, StrokeWidth, LabelSize, Point } from '../annotation/shapes';
 export { SourceRepo, SOURCE_KINDS, type Source, type SourceInput, type SourceKind, type CitedBy } from './source-repo';
 export { mergeKeepingCites, collectCitations, type CitePath, type CitationEntry } from '../citations/cites';
+export { SettingsRepo, type ThemeChoice } from './settings-repo';
+export { ComparisonRepo, MAX_COMPARED, type Comparison } from './comparison-repo';
 export { TimelineRepo, TIMELINE_LIMIT, NOT_SET_KEY, type TimelineBar, type TimelineBand, type TimelineGroup, type TimelineGroupBy, type TimelineData } from './timeline-repo';
 
 export interface Repositories {
@@ -45,6 +49,8 @@ export interface Repositories {
   timeline: TimelineRepo;
   sources: SourceRepo;
   media: MediaRepo;
+  settings: SettingsRepo;
+  comparisons: ComparisonRepo;
 }
 
 export function createRepositories(db: SqlDriver, opts: { ids?: IdGen; clock?: Clock; media?: MediaStore } = {}): Repositories {
@@ -68,6 +74,8 @@ export function createRepositories(db: SqlDriver, opts: { ids?: IdGen; clock?: C
     timeline: new TimelineRepo(db, library, clock),
     sources: new SourceRepo(db, cardTypes, ids, clock),
     media,
+    settings: new SettingsRepo(db, clock),
+    comparisons: new ComparisonRepo(db, ids, clock),
   };
   return repos;
 }
