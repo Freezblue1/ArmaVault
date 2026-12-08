@@ -305,6 +305,28 @@ export class TypeEditRepo {
     return (await this.cardTypes.list()).filter((t) => keys.has(t.key));
   }
 
+  /** The six sections every type can share, with their labels. */
+  async commonSections(): Promise<{ key: string; label: string }[]> {
+    const rows = await this.db.query<{ key: string; label: string }>(
+      `SELECT key, label FROM field_group WHERE key IN (${COMMON_SECTIONS.map(() => '?').join(', ')})`, [...COMMON_SECTIONS],
+    );
+    return COMMON_SECTIONS.map((k) => rows.find((r) => r.key === k)).filter((r): r is { key: string; label: string } => Boolean(r));
+  }
+
+  /** Live cards of these types holding a value in any live field of the section. */
+  async sectionUsage(groupKey: string, typeKeys: string[]): Promise<number> {
+    const g = await this.groupRow(groupKey);
+    const keys = (await this.db.query<{ key: string }>('SELECT key FROM field_def WHERE field_group_id = ? AND deleted_at IS NULL', [g.id])).map((r) => r.key);
+    if (!keys.length || !typeKeys.length) return 0;
+    const [{ n } = { n: 0 }] = await this.db.query<{ n: number }>(
+      `SELECT COUNT(*) AS n FROM card c JOIN card_type t ON t.id = c.card_type_id
+        WHERE c.deleted_at IS NULL AND t.key IN (${typeKeys.map(() => '?').join(', ')})
+          AND (${keys.map(() => 'json_type(c.data, ?) IS NOT NULL').join(' OR ')})`,
+      [...typeKeys, ...keys.map((k) => `$."${k}"`)],
+    );
+    return n;
+  }
+
   // ---------- fields (design §7) ----------
 
   private async fieldRow(id: string, db: SqlDriver = this.db): Promise<FieldRow> {

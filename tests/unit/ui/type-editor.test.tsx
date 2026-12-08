@@ -66,3 +66,104 @@ describe('Settings → Card types', () => {
     expect(screen.queryByTestId('delete-type')).toBeNull();
   });
 });
+
+describe('type editor — sections and fields', () => {
+  async function heli() {
+    const { repos } = await makeTestRepos();
+    await repos.typeEdit.createType({ name: 'Helicopter', namePlural: 'Helicopters', icon: 'helicopter', category: 'vehicle', startFrom: 'aircraft' });
+    return repos;
+  }
+  const sectionKeys = () => screen.getAllByTestId(/^section-[a-z_0-9]+$/).map((b) => b.dataset.testid!.slice('section-'.length));
+
+  it('shows shared sections and who else uses them', async () => {
+    const repos = await heli();
+    const { user } = await renderApp('/settings/types/helicopter', repos);
+    const origin = await screen.findByTestId('section-origin');
+    await waitFor(() => expect(origin).toHaveTextContent('shared'));
+    await user.click(origin);
+    expect(await screen.findByTestId('section-shared-note')).toHaveTextContent('Origin — also on Tank, Aircraft, Gun, Engine');
+  });
+
+  it('adds, renames, reorders, deletes and restores a section', async () => {
+    const repos = await heli();
+    const { user } = await renderApp('/settings/types/helicopter', repos);
+    await user.click(await screen.findByTestId('add-section'));
+    await user.type(screen.getByTestId('add-section-input'), 'Rotor{Enter}');
+    const rotor = await screen.findByTestId('section-helicopter_rotor');
+    expect(rotor).not.toHaveTextContent('shared');
+    expect(sectionKeys().at(-1)).toBe('helicopter_rotor');
+
+    await user.click(screen.getByTestId('rename-section-helicopter_rotor'));
+    const input = screen.getByTestId('rename-section-input');
+    await user.clear(input);
+    await user.type(input, 'Rotor system{Enter}');
+    await waitFor(() => expect(screen.getByTestId('section-helicopter_rotor')).toHaveTextContent('Rotor system'));
+
+    await user.click(screen.getByTestId('section-up-helicopter_rotor'));
+    await waitFor(() => expect(sectionKeys().at(-2)).toBe('helicopter_rotor'));
+    screen.getByTestId('section-helicopter_rotor').focus();
+    await user.keyboard('{Alt>}{ArrowDown}{/Alt}');
+    await waitFor(() => expect(sectionKeys().at(-1)).toBe('helicopter_rotor'));
+
+    await user.click(screen.getByTestId('delete-section-helicopter_rotor'));
+    await user.click(within(await screen.findByRole('alertdialog')).getByTestId('confirm-delete-section'));
+    await waitFor(() => expect(screen.queryByTestId('section-helicopter_rotor')).toBeNull());
+    await user.click(within(await screen.findByTestId('deleted-sections')).getByTestId('restore-section-helicopter_rotor'));
+    expect(await screen.findByTestId('section-helicopter_rotor')).toHaveTextContent('Rotor system');
+  });
+
+  it('detaches and re-attaches a common section on a custom type', async () => {
+    const repos = await heli();
+    const { user } = await renderApp('/settings/types/helicopter', repos);
+    await user.click(await screen.findByTestId('detach-section-track_record'));
+    await waitFor(() => expect(screen.queryByTestId('section-track_record')).toBeNull());
+    await user.selectOptions(screen.getByTestId('attach-section'), 'track_record');
+    expect(await screen.findByTestId('section-track_record')).toBeInTheDocument();
+    expect((await repos.cardTypes.get('helicopter')).groups.some((g) => g.key === 'track_record')).toBe(true);
+  });
+
+  it('offers no detach or delete for the built-in sections of a built-in type', async () => {
+    const { user } = await renderApp('/settings/types/tank');
+    await user.click(await screen.findByTestId('section-origin'));
+    expect(screen.queryByTestId(/^detach-section-/)).toBeNull();
+    expect(screen.queryByTestId(/^delete-section-/)).toBeNull();
+  });
+
+  it('hides, reorders, deletes and restores fields with the value count', async () => {
+    const repos = await heli();
+    const perf = (await repos.cardTypes.get('helicopter')).groups.find((g) => g.copiedFrom === 'aircraft_performance')!;
+    const field = await repos.typeEdit.addField(perf.key, { label: 'Hover ceiling', kind: 'number', config: { quantity: 'length', unit: { metric: 'm', imperial: 'ft' }, precision: 0 } });
+    await repos.cards.create({ typeKey: 'helicopter', name: 'Mi-24', data: { c_hover_ceiling: { v: 1750 } } });
+    const { user } = await renderApp('/settings/types/helicopter', repos);
+    await user.click(await screen.findByTestId(`section-${perf.key}`));
+    const row = await screen.findByTestId('field-row-c_hover_ceiling');
+    expect(row).toHaveTextContent('Number · length');
+
+    await user.click(screen.getByTestId('toggle-field-hidden-c_hover_ceiling'));
+    await waitFor(async () => expect((await repos.cardTypes.get('helicopter')).groups.flatMap((g) => g.fields).find((f) => f.key === 'c_hover_ceiling')!.hidden).toBe(true));
+    await user.click(screen.getByTestId('field-up-c_hover_ceiling'));
+    await waitFor(async () => {
+      const fields = (await repos.cardTypes.get('helicopter')).groups.find((g) => g.key === perf.key)!.fields.map((f) => f.key);
+      expect(fields.at(-2)).toBe('c_hover_ceiling');
+    });
+
+    await user.click(screen.getByTestId('delete-field-c_hover_ceiling'));
+    const dialog = await screen.findByRole('alertdialog');
+    expect(await within(dialog).findByTestId('delete-field-impact')).toHaveTextContent(
+      '1 card has a Hover ceiling. The values are kept and come back if you restore the field.',
+    );
+    await user.click(within(dialog).getByTestId('confirm-delete-field'));
+    await waitFor(() => expect(screen.queryByTestId('field-row-c_hover_ceiling')).toBeNull());
+    await user.click(within(await screen.findByTestId('deleted-fields')).getByTestId('restore-field-c_hover_ceiling'));
+    expect(await screen.findByTestId('field-row-c_hover_ceiling')).toBeInTheDocument();
+    expect(field.key).toBe('c_hover_ceiling');
+  });
+
+  it('keeps built-in fields from being deleted', async () => {
+    const { user } = await renderApp('/settings/types/tank');
+    const crewGroup = (await (await makeTestRepos()).repos.cardTypes.get('tank')).groups.find((g) => g.fields.some((f) => f.key === 'crew'))!;
+    await user.click(await screen.findByTestId(`section-${crewGroup.key}`));
+    expect(await screen.findByTestId('toggle-field-hidden-crew')).toBeInTheDocument();
+    expect(screen.queryByTestId('delete-field-crew')).toBeNull();
+  });
+});

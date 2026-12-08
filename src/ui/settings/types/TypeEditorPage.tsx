@@ -1,10 +1,12 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { CardCategory, CardType } from '../../../core/domain/types';
 import { useRepos } from '../../repo-context';
 import { invalidateTypes, useCardType } from '../../queries';
 import { TYPE_ICONS, TYPE_ICON_NAMES, TypeIcon } from '../../icons';
+import { SectionList } from './SectionList';
+import { FieldList } from './FieldList';
 
 /** A text box that saves when it loses focus (or on Enter), if its value changed. */
 function CommitInput(props: { value: string; testId: string; label: string; onCommit: (v: string) => Promise<void> }) {
@@ -101,8 +103,34 @@ function TypeHeader(props: { type: CardType }) {
   );
 }
 
-/** Settings → Card types › <Type>: the type editor (spec §6.1). `children` hosts the section and field panels. */
-export function TypeEditorPage(props: { children?: (type: CardType) => ReactNode }) {
+/** Sections on the left, the selected section's fields on the right. */
+function TypeBody(props: { type: CardType }) {
+  const { type } = props;
+  const repos = useRepos();
+  const [selected, setSelected] = useState<string | undefined>(type.groups[0]?.key);
+  const sharing = useQuery({
+    queryKey: ['types', 'sharing', type.key, type.groups.map((g) => g.key)],
+    queryFn: async () => Object.fromEntries(await Promise.all(type.groups.map(async (g) => [g.key, await repos.typeEdit.typesUsingSection(g.key)] as const))),
+  });
+  const group = type.groups.find((g) => g.key === selected) ?? type.groups[0];
+  const users = group ? (sharing.data?.[group.key] ?? []) : [];
+  const others = users.filter((t) => t.key !== type.key).map((t) => t.name);
+  const sharedWith = Object.fromEntries(Object.entries(sharing.data ?? {}).map(([k, ts]) => [k, ts.filter((t) => t.key !== type.key).map((t) => t.name)]));
+  return (
+    <div className="type-body">
+      <SectionList type={type} selected={group?.key} onSelect={setSelected} sharedWith={sharedWith} />
+      {group && (
+        <FieldList key={group.key} type={type} group={group} usedBy={users.length ? users.map((t) => t.key) : [type.key]}
+          heading={others.length
+            ? <h2 className="panel-title" data-testid="section-shared-note">{group.label} — also on {others.join(', ')}</h2>
+            : <h2 className="panel-title">{group.label} — only on {type.name}</h2>} />
+      )}
+    </div>
+  );
+}
+
+/** Settings → Card types › <Type>: the type editor (spec §6.1). */
+export function TypeEditorPage() {
   const { key = '' } = useParams();
   const type = useCardType(key);
   return (
@@ -116,7 +144,7 @@ export function TypeEditorPage(props: { children?: (type: CardType) => ReactNode
         <>
           <h1 className="library-title">{type.data.name}</h1>
           <TypeHeader key={type.data.key} type={type.data} />
-          {props.children?.(type.data)}
+          <TypeBody key={`body-${type.data.key}`} type={type.data} />
         </>
       )}
     </div>

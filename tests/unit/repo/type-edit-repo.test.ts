@@ -259,3 +259,25 @@ describe('fields', () => {
     expect(ref.config).toEqual({ targetTypes: ['gun'], multi: true });
   });
 });
+
+describe('editor helpers', () => {
+  it('counts live cards holding any value in a section', async () => {
+    const { repos } = await makeTestRepos();
+    await shipWithArmament(repos);
+    const a = await repos.typeEdit.addField('ship_armament', { label: 'Guns fitted', kind: 'number', config: length });
+    const b = await repos.typeEdit.addField('ship_armament', { label: 'Torpedo tubes', kind: 'text', config: {} });
+    await repos.cards.create({ typeKey: 'ship', name: 'A', data: { [a.key]: { v: 1 }, [b.key]: { v: 'x' } } });
+    await repos.cards.create({ typeKey: 'ship', name: 'B', data: { [b.key]: { v: 'y' } } });
+    const gone = await repos.cards.create({ typeKey: 'ship', name: 'C', data: { [a.key]: { v: 2 } } });
+    await repos.cards.softDelete(gone.id);
+    await repos.cards.create({ typeKey: 'ship', name: 'D' });
+    expect(await repos.typeEdit.sectionUsage('ship_armament', ['ship'])).toBe(2);
+  });
+
+  it('names the common sections', async () => {
+    const { repos } = await makeTestRepos();
+    const common = await repos.typeEdit.commonSections();
+    expect(common.map((c) => c.key)).toEqual([...COMMON_SECTIONS]);
+    expect(common.find((c) => c.key === 'origin')!.label).toBe('Origin');
+  });
+});
