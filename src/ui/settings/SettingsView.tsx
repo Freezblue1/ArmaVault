@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { invalidateCards } from '../queries';
 import { useRepos } from '../repo-context';
 import { RelationTypes } from './RelationTypes';
+import { UnitsSettings } from './UnitsSettings';
 
 export function SettingsView() {
   const repos = useRepos();
@@ -29,6 +30,8 @@ export function SettingsView() {
   return (
     <div className="settings">
       <h1 className="library-title">Settings</h1>
+
+      <UnitsSettings />
 
       <section className="settings-section" aria-labelledby="samples-title">
         <h2 id="samples-title">Sample data</h2>

@@ -455,3 +455,7 @@ polyline.annot-draft { fill: none; }
 .annot-swatch[aria-pressed="true"] { outline: 2px solid var(--signal); outline-offset: 2px; }
 .swatch-gunmetal { background: #1d2321; } .swatch-alert { background: #9c2f22; } .swatch-olive { background: #4a5a26; }
 .swatch-signal { background: #e6b40c; } .swatch-white { background: #fff; }
+
+/* ---------- settings: units ---------- */
+.settings-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: 0.5rem 1rem; margin-top: 0.5rem; }
+.settings-grid .toolbar-field { display: flex; flex-direction: column; gap: 0.25rem; }

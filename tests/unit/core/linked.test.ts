@@ -3,10 +3,11 @@ import { annotationSvg, linkTargets, resolveLabel, type LabelContext } from '../
 import type { AnnotationShape } from '../../../src/core/annotation/shapes';
 import type { CardData, CardType } from '../../../src/core/domain/types';
 import { makeTestRepos } from '../../helpers/test-db';
+import { DEFAULT_UNIT_PREFS } from '../../../src/core/units/prefs';
 
 const LABELS: Record<string, string> = { hull_upper_front: 'Hull upper front', turret_front: 'Turret front', two_plane: 'Two-plane' };
 const ctx: LabelContext = {
-  unitSystem: 'metric',
+  units: DEFAULT_UNIT_PREFS,
   choiceLabel: (_list, key) => LABELS[key] ?? key,
   cardName: (id) => (id === 'g1' ? '8.8 cm KwK 36' : '?'),
 };
@@ -48,6 +49,8 @@ describe('linked labels', () => {
     expect(resolveLabel(type, data, { ...cell, prefix: 'UFP ' }, ctx)).toEqual({ text: 'UFP 100 mm', broken: false });
     expect(resolveLabel(type, data, { kind: 'linked', path: 'armor.effective', rowKey: 'armor:r1' }, ctx)).toEqual({ text: '101.54 mm', broken: false });
     expect(resolveLabel(type, data, { kind: 'linked', path: 'combat_weight' }, ctx).text).toBe('~57 t');
+    const imperial = { ...ctx, units: { system: 'imperial' as const, overrides: {} } };
+    expect(resolveLabel(type, data, { ...cell, prefix: 'UFP ' }, imperial).text).toBe('UFP 3.937008 in');
     expect(resolveLabel(type, data, { kind: 'linked', path: 'service_entry' }, ctx).text).toBe('Aug 1942');
     expect(resolveLabel(type, data, { kind: 'linked', path: 'stabilization' }, ctx).text).toBe('Two-plane');
     expect(resolveLabel(type, data, { kind: 'linked', path: 'main_guns.gun', rowKey: 'main_guns:g' }, ctx).text).toBe('8.8 cm KwK 36');

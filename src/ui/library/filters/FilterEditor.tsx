@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { Condition } from '../../../core/search/query-types';
-import { useCardTypes, useChoiceLabels, useCollections, useIndexedPaths, useTags } from '../../queries';
+import { useCardTypes, useChoiceLabels, useCollections, useIndexedPaths, useTags, useUnitPrefs } from '../../queries';
+import { displayUnit, unitSpec } from '../../../core/units/prefs';
 import { CardPicker, CheckList, RangeInputs } from './pickers';
 import { LISTS, PATHS, type FilterId } from './definitions';
 
@@ -69,18 +70,20 @@ function YearsEditor(props: Props) {
   );
 }
 
-function NumberEditor(props: Props & { title: string; paths: string[]; unit: string }) {
+function NumberEditor(props: Props & { title: string; paths: string[]; metricUnit: string }) {
+  const unit = displayUnit(unitSpec(props.metricUnit), useUnitPrefs());
   const [r, setR] = useState<{ min?: number; max?: number }>(rangeOf(props.initial));
   return (
     <Shell title={props.title} canApply={hasBound(r)} onCancel={props.onCancel}
       onApply={() => props.onApply({ kind: 'number', paths: props.paths, ...r })}>
-      <RangeInputs unit={props.unit} {...r} onChange={setR} />
+      <RangeInputs unit={unit} {...r} onChange={setR} />
     </Shell>
   );
 }
 
 function ArmorEditor(props: Props) {
   const zones = useChoiceLabels(['armor_zones']).data?.armor_zones ?? {};
+  const unit = displayUnit(unitSpec('mm'), useUnitPrefs());
   const init = props.initial?.kind === 'row' ? props.initial : undefined;
   const initZone = init?.where.find((w) => w.kind === 'choice');
   const initNum = init?.where.find((w) => w.kind === 'number');
@@ -101,7 +104,7 @@ function ArmorEditor(props: Props) {
         <label><input type="radio" name="armor-measure" checked={measure === 'effective'} onChange={() => setMeasure('effective')} /> Effective (angle included)</label>
         <label><input type="radio" name="armor-measure" checked={measure === 'thickness'} onChange={() => setMeasure('thickness')} /> Physical thickness</label>
       </fieldset>
-      <RangeInputs unit="mm" {...r} onChange={setR} />
+      <RangeInputs unit={unit} {...r} onChange={setR} />
     </Shell>
   );
 }
@@ -156,6 +159,7 @@ function TextEditor(props: Props) {
 
 function CustomEditor(props: Props) {
   const paths = (useIndexedPaths(props.types).data ?? []).slice().sort((a, b) => a.label.localeCompare(b.label));
+  const units = useUnitPrefs();
   const initPath = props.initial && 'paths' in props.initial ? props.initial.paths[0] : undefined;
   const [path, setPath] = useState(initPath ?? '');
   const meta = paths.find((p) => p.path === path);
@@ -186,7 +190,7 @@ function CustomEditor(props: Props) {
         <option value="">Choose a field…</option>
         {paths.map((p) => <option key={p.path} value={p.path}>{p.label}</option>)}
       </select>
-      {meta?.kind === 'number' && <RangeInputs key={path} unit={meta.unit?.metric ?? 'count'} {...r} onChange={setR} />}
+      {meta?.kind === 'number' && <RangeInputs key={path} unit={meta.unit ? displayUnit({ quantity: meta.quantity ?? 'count', unit: meta.unit }, units) : 'count'} {...r} onChange={setR} />}
       {meta?.kind === 'choice' && <CheckList options={options} selected={sel} onChange={setSel} />}
       {meta?.kind === 'ref' && <CardPicker typeKeys={meta.targetTypes ?? []} selected={sel} onChange={setSel} />}
       {meta?.kind === 'date' && (
@@ -215,9 +219,9 @@ export function FilterEditor(props: Props) {
     case 'inService':
       return <YearsEditor {...props} />;
     case 'caliber':
-      return <NumberEditor {...props} title="Main gun caliber" paths={[...PATHS.caliber]} unit="mm" />;
+      return <NumberEditor {...props} title="Main gun caliber" paths={[...PATHS.caliber]} metricUnit="mm" />;
     case 'speed':
-      return <NumberEditor {...props} title="Top speed" paths={[...PATHS.speed]} unit="km_h" />;
+      return <NumberEditor {...props} title="Top speed" paths={[...PATHS.speed]} metricUnit="km_h" />;
     case 'gun':
       return <RefEditor {...props} title="Specific gun" paths={[...PATHS.gun]} typeKeys={['gun']} />;
     case 'armor':

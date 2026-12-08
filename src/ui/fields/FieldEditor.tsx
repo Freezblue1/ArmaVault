@@ -25,7 +25,7 @@ export function FieldEditor(props: FieldEditorProps) {
     case 'reference':
       return <ReferenceField {...props} />;
     case 'computed':
-      return <ComputedField def={props.def} data={props.card.data} {...(props.row ? { row: props.row } : {})} unitSystem={props.unitSystem} />;
+      return <ComputedField def={props.def} data={props.card.data} {...(props.row ? { row: props.row } : {})} units={props.units} />;
     case 'rows':
       return <RowsField {...props} />;
     case 'rich_text':

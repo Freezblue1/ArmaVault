@@ -2,19 +2,19 @@ import { Link } from 'react-router';
 import type { LibraryItem } from '../../core/search/query-types';
 import { formatQuantity } from '../../core/units/format';
 import { TypeIcon } from '../icons';
-import { useCardTypes, useChoiceLabels } from '../queries';
+import { useCardTypes, useChoiceLabels, useUnitPrefs } from '../queries';
+import { displayUnit, unitSpec, type UnitPrefs } from '../../core/units/prefs';
 import { formatDateBounds, serviceYears, yearOf } from './format';
 import { ShowMore, useIncremental } from './incremental';
 
 const num = (v: unknown) => (typeof v === 'number' ? v : null);
-const q = (v: unknown, unit: string, precision?: number) => {
-  const n = num(v);
-  return n === null ? null : formatQuantity(n, unit, precision);
-};
-
 /** Up to three key figures per card type (Phase 2 design §8). */
-function keySpecs(item: LibraryItem): { label: string; value: string }[] {
+function keySpecs(item: LibraryItem, units: UnitPrefs): { label: string; value: string }[] {
   const v = item.values;
+  const q = (x: unknown, metric: string, precision?: number) => {
+    const n = num(x);
+    return n === null ? null : formatQuantity(n, displayUnit(unitSpec(metric), units), precision);
+  };
   const specs: [string, string | null][] = (() => {
     switch (item.typeKey) {
       case 'tank':
@@ -40,6 +40,7 @@ function keySpecs(item: LibraryItem): { label: string; value: string }[] {
 export function GridView(props: { items: LibraryItem[]; viewKey: string }) {
   const types = useCardTypes().data ?? [];
   const labels = useChoiceLabels(['nations', 'roles_tank', 'roles_aircraft', 'roles_gun', 'roles_engine', 'roles_conflict']).data ?? {};
+  const units = useUnitPrefs();
   const { shown, more, sentinel } = useIncremental(props.items.length, props.viewKey);
   return (
     <>
@@ -64,7 +65,7 @@ export function GridView(props: { items: LibraryItem[]; viewKey: string }) {
                   {!years && yearOf(item.values.service_entry) === null && !nation && <span className="tile-dim">No details yet</span>}
                 </span>
                 <span className="tile-specs">
-                  {keySpecs(item).map((s) => (
+                  {keySpecs(item, units).map((s) => (
                     <span key={s.label} className="spec"><span className="spec-label">{s.label}</span><span className="spec-value">{s.value}</span></span>
                   ))}
                 </span>

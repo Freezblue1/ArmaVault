@@ -1,7 +1,7 @@
 import { formatQuantity } from '../../core/units/format';
 import type { IndexedPath } from '../../core/repo';
 import type { LibraryItem } from '../../core/search/query-types';
-import type { UnitSystem } from '../../core/domain/types';
+import { displayUnit, type UnitPrefs } from '../../core/units/prefs';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -29,13 +29,13 @@ export function serviceYears(item: LibraryItem, startPath = 'service_entry', end
 export type LabelMaps = Record<string, Record<string, string>>;
 
 /** Formats a library value for display using the path's kind, unit and choice labels. */
-export function formatValue(meta: IndexedPath | undefined, item: LibraryItem, path: string, labels: LabelMaps, system: UnitSystem, typeKey: string): string {
+export function formatValue(meta: IndexedPath | undefined, item: LibraryItem, path: string, labels: LabelMaps, units: UnitPrefs, typeKey: string): string {
   const v = item.values[path];
   if (v === null || v === undefined) return '';
   if (!meta) return String(v);
   switch (meta.kind) {
     case 'number':
-      return typeof v === 'number' && meta.unit ? formatQuantity(v, meta.unit[system]) : String(v);
+      return typeof v === 'number' && meta.unit ? formatQuantity(v, displayUnit({ quantity: meta.quantity ?? 'count', unit: meta.unit }, units)) : String(v);
     case 'date':
       return typeof v === 'number' ? formatDateBounds(v, (item.values[`${path}#end`] as number | null) ?? null) : '';
     case 'choice': {

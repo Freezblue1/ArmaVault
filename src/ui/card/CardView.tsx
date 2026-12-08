@@ -7,7 +7,7 @@ import { useToast } from './UndoToast';
 import { useQueryClient } from '@tanstack/react-query';
 import type { Card, CardType, FieldValue } from '../../core/domain/types';
 import { TypeIcon } from '../icons';
-import { invalidateCards, qk, useCard, useCardType, useChoices, useSetField, useUnitSystem } from '../queries';
+import { invalidateCards, qk, useCard, useCardType, useChoices, useSetField, useUnitPrefs } from '../queries';
 import { useRepos } from '../repo-context';
 import { Section } from './Section';
 import { Gallery } from '../gallery/Gallery';
@@ -132,7 +132,7 @@ function DeleteButton(props: { card: Card }) {
 
 function CardBody(props: { card: Card; type: CardType }) {
   const { card, type } = props;
-  const unitSystem = useUnitSystem();
+  const units = useUnitPrefs();
   const setField = useSetField(card.id);
   const nations = useChoices('nations').data ?? [];
   const { collapsed, toggle } = useCollapsed(type.key);
@@ -174,7 +174,7 @@ function CardBody(props: { card: Card; type: CardType }) {
             key={g.key}
             group={g}
             card={card}
-            unitSystem={unitSystem}
+            units={units}
             hideEmpty={hideEmpty}
             collapsed={Boolean(collapsed[g.key])}
             onToggle={() => toggle(g.key)}

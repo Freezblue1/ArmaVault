@@ -1,4 +1,5 @@
 import type { Quantity, UnitSystem } from '../domain/types';
+import { UNITS, imperialOf } from './units';
 
 export type OverridableQuantity = 'power' | 'speed' | 'force' | 'pressure';
 
@@ -37,4 +38,11 @@ export function sanitizeUnitPrefs(x: unknown): UnitPrefs {
     }
   }
   return out;
+}
+
+/** A unit spec for a fixed metric display unit (for figures that are not fields, e.g. library tiles). */
+export function unitSpec(metric: string): { quantity: Quantity; unit: Record<UnitSystem, string> } {
+  const def = UNITS[metric];
+  if (!def) throw new Error(`Unknown unit: ${metric}`);
+  return { quantity: def.quantity, unit: { metric, imperial: imperialOf(metric) } };
 }

@@ -122,7 +122,7 @@ export function RowsField(p: FieldEditorProps) {
                             typeKey={p.typeKey}
                             card={p.card}
                             row={row}
-                            unitSystem={p.unitSystem}
+                            units={p.units}
                             idBase={cellId}
                             compact
                           />
@@ -154,7 +154,7 @@ export function RowsField(p: FieldEditorProps) {
                             onChange={(v) => updateCell(row._id, col.key, v)}
                             typeKey={p.typeKey}
                             card={p.card}
-                            unitSystem={p.unitSystem}
+                            units={p.units}
                             idBase={`${id}-${i}-${col.key}`}
                             citeBase={{ field: citeField, rowPrefix: `${rowPrefix}${row._id}/${col.key}:` }}
                           />

@@ -2,7 +2,7 @@ import { Link } from 'react-router';
 import type { IndexedPath } from '../../core/repo';
 import type { LibraryItem, SortSpec } from '../../core/search/query-types';
 import { TypeIcon } from '../icons';
-import { useCardTypes, useChoiceLabels, useUnitSystem } from '../queries';
+import { useCardTypes, useChoiceLabels, useUnitPrefs } from '../queries';
 import { formatValue } from './format';
 import { ShowMore, useIncremental } from './incremental';
 
@@ -27,7 +27,7 @@ export function TableView(props: {
   viewKey: string;
 }) {
   const types = useCardTypes().data ?? [];
-  const system = useUnitSystem();
+  const units = useUnitPrefs();
   const metaOf = (path: string) => props.paths.find((p) => p.path === path);
   const listKeys = [...new Set(props.columns.map((c) => metaOf(c)?.list).filter((l): l is string => !!l)
     .flatMap((l) => (l.startsWith('roles_') ? ['roles_tank', 'roles_aircraft', 'roles_gun', 'roles_engine', 'roles_conflict'] : [l])))];
@@ -73,7 +73,7 @@ export function TableView(props: {
                   </td>
                   <td className="cell-name"><Link to={`/card/${item.id}`}>{item.name}</Link></td>
                   <td><span className="tile-type"><TypeIcon icon={type?.icon ?? ''} />{type?.name}</span></td>
-                  {props.columns.map((c) => <td key={c}>{formatValue(metaOf(c), item, c, labels, system, item.typeKey)}</td>)}
+                  {props.columns.map((c) => <td key={c}>{formatValue(metaOf(c), item, c, labels, units, item.typeKey)}</td>)}
                 </tr>
               );
             })}

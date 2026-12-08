@@ -1,75 +1,23 @@
-import { formatFuzzy, isValidFuzzy } from '../domain/fuzzy-date';
-import {
-  isComputedConfig, isNumberConfig, isRowsConfig, type CardData, type CardType, type ChoiceConfig, type ColumnDef,
-  type FieldValue, type FuzzyDate, type Row, type UnitSystem,
-} from '../domain/types';
+import { isRowsConfig, type CardData, type CardType, type ColumnDef, type Row } from '../domain/types';
 import { computeCardValues, computeRowValue } from '../fields/compute';
-import { formatQuantity } from '../units/format';
-import { unitLabel } from '../units/units';
+import { choiceList, formatComputedValue, formatFieldValue, isFieldValue, type FormatContext } from '../fields/format-value';
 import type { AnnotationColor, AnnotationShape, LabelSize, LabelText } from './shapes';
 
 /** A value a label can show: a field (`path`), or a table cell (`path` + `rowKey` like `armor:r1`). */
 export type LinkTarget = { path: string; rowKey?: string; label: string };
 export type ResolvedLabel = { text: string; broken: boolean };
-export type LabelContext = {
-  unitSystem: UnitSystem;
-  choiceLabel(list: string, key: string): string;
-  cardName(id: string): string;
-};
+export type LabelContext = FormatContext;
 
 export const BROKEN_TOOLTIP = 'This value no longer exists on the card';
 const GONE: ResolvedLabel = { text: '—', broken: true };
 const VALUE_KINDS = new Set(['number', 'range', 'text', 'choice', 'reference', 'date', 'computed']);
-
-const isFieldValue = (x: unknown): x is FieldValue => typeof x === 'object' && x !== null && 'v' in x;
-const choiceList = (type: CardType, col: ColumnDef) => {
-  const cfg = col.config as ChoiceConfig;
-  return cfg.listByType === 'roles' ? `roles_${type.key}` : (cfg.list ?? '');
-};
-
-/** A value formatted as the card view shows it, or null when there is none. */
-function formatValue(type: CardType, col: ColumnDef, fv: FieldValue | undefined, ctx: LabelContext): string | null {
-  if (!fv || fv.v === null || fv.v === undefined) return null;
-  const v = fv.v;
-  const list = (x: unknown): string[] => (Array.isArray(x) ? x : [x]).filter((s): s is string => typeof s === 'string');
-  switch (col.kind) {
-    case 'number': {
-      if (typeof v !== 'number' || !isNumberConfig(col.config)) return null;
-      return `${fv.approx ? '~' : ''}${formatQuantity(v, col.config.unit[ctx.unitSystem], col.config.precision)}`;
-    }
-    case 'range': {
-      if (!isNumberConfig(col.config) || typeof v !== 'object') return null;
-      const r = v as { min?: number; max?: number };
-      if (r.min === undefined && r.max === undefined) return null;
-      const unit = col.config.unit[ctx.unitSystem];
-      const cfg = col.config;
-      const fmt = (x: number | undefined) => (x === undefined ? '…' : formatQuantity(x, unit, cfg.precision).replace(` ${unitLabel(unit)}`, ''));
-      return `${fmt(r.min)} – ${fmt(r.max)} ${unitLabel(unit)}`.trim();
-    }
-    case 'text':
-      return list(v).join(', ') || null;
-    case 'choice':
-      return list(v).map((k) => ctx.choiceLabel(choiceList(type, col), k)).join(', ') || null;
-    case 'reference':
-      return list(v).map((id) => ctx.cardName(id)).join(', ') || null;
-    case 'date':
-      return typeof v === 'object' && isValidFuzzy(v as FuzzyDate) ? formatFuzzy(v as FuzzyDate) : null;
-    default:
-      return null;
-  }
-}
-
-function formatComputed(col: ColumnDef, value: number | null | undefined, ctx: LabelContext): string | null {
-  if (value === null || value === undefined || !isComputedConfig(col.config)) return null;
-  return formatQuantity(value, col.config.unit[ctx.unitSystem], col.config.precision);
-}
 
 /** A row's name: its first choice or text cell with a value, else "Row N". */
 function rowName(type: CardType, cols: ColumnDef[], row: Row, index: number, ctx: LabelContext): string {
   for (const c of cols) {
     if (c.kind !== 'choice' && c.kind !== 'text') continue;
     const cell = row[c.key];
-    const text = isFieldValue(cell) ? formatValue(type, c, cell, ctx) : null;
+    const text = isFieldValue(cell) ? formatFieldValue(type, c, cell, ctx) : null;
     if (text) return text;
   }
   return `Row ${index + 1}`;
@@ -128,10 +76,10 @@ export function resolveLabel(type: CardType, data: CardData, text: LabelText, ct
     if (rowSegs.length) return GONE;
     let shown: string | null;
     if (col.kind === 'computed') {
-      shown = formatComputed(col, row ? computeRowValue(col, row, data) : computeCardValues(type, data)[col.key], ctx);
+      shown = formatComputedValue(col, row ? computeRowValue(col, row, data) : computeCardValues(type, data)[col.key], ctx);
     } else {
       const fv = values[col.key];
-      shown = formatValue(type, col, isFieldValue(fv) ? fv : undefined, ctx);
+      shown = formatFieldValue(type, col, isFieldValue(fv) ? fv : undefined, ctx);
     }
     return shown === null ? GONE : { text: `${text.prefix ?? ''}${shown}`, broken: false };
   }

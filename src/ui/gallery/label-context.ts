@@ -3,13 +3,13 @@ import { useQuery } from '@tanstack/react-query';
 import { labelNeeds, resolveShapes, type LabelContext, type ResolvedLabel } from '../../core/annotation/linked';
 import type { AnnotationShape } from '../../core/annotation/shapes';
 import type { Card, CardType } from '../../core/domain/types';
-import { useCard, useCardType, useUnitSystem } from '../queries';
+import { useCard, useCardType, useUnitPrefs } from '../queries';
 import { useRepos } from '../repo-context';
 
 /** The card, its type and what linked labels need to name its values (choice labels, referenced cards). */
 export function useLabelSource(cardId: string): { card: Card; type: CardType; ctx: LabelContext } | undefined {
   const repos = useRepos();
-  const unitSystem = useUnitSystem();
+  const units = useUnitPrefs();
   const card = useCard(cardId).data ?? undefined;
   const type = useCardType(card?.typeKey).data;
   const needs = useMemo(() => (card && type ? labelNeeds(type, card.data) : null), [card, type]);
@@ -27,12 +27,12 @@ export function useLabelSource(cardId: string): { card: Card; type: CardType; ct
   return useMemo(() => {
     if (!card || !type || !names) return undefined;
     const ctx: LabelContext = {
-      unitSystem,
+      units,
       choiceLabel: (list, key) => names.choices.get(`${list}\u0000${key}`) ?? key,
       cardName: (id) => names.cards.get(id) ?? '—',
     };
     return { card, type, ctx };
-  }, [card, type, names, unitSystem]);
+  }, [card, type, names, units]);
 }
 
 /** Linked labels of a drawing as they read on the card now (empty until the card has loaded). */

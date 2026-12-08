@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { Condition, LibraryQuery } from '../../../core/search/query-types';
 import { formatQuantity } from '../../../core/units/format';
-import { useCardTypes, useChoiceLabels, useCollections, useIndexedPaths, useTags } from '../../queries';
+import { useCardTypes, useChoiceLabels, useCollections, useIndexedPaths, useTags, useUnitPrefs } from '../../queries';
+import { displayUnit, unitSpec, type UnitPrefs } from '../../../core/units/prefs';
 import { useRepos } from '../../repo-context';
 import { FILTER_MENU, filterIdOf, type FilterId } from './definitions';
 import { FilterEditor } from './FilterEditor';
@@ -14,6 +15,7 @@ type Ctx = {
   collections: Record<string, string>;
   cards: Record<string, string>;
   paths: Record<string, { label: string; unit?: string; list?: string }>;
+  units: UnitPrefs;
 };
 
 const join = (xs: string[]) => (xs.length > 3 ? `${xs.slice(0, 3).join(', ')} +${xs.length - 3}` : xs.join(', '));
@@ -44,7 +46,8 @@ export function summarize(c: Condition, ctx: Ctx): string {
     }
     case 'number': {
       const name = id === 'caliber' ? 'Main gun caliber' : id === 'speed' ? 'Top speed' : ctx.paths[c.paths[0] ?? '']?.label ?? 'Field';
-      const unit = id === 'caliber' ? 'mm' : id === 'speed' ? 'km_h' : ctx.paths[c.paths[0] ?? '']?.unit ?? 'count';
+      const unit = id === 'caliber' ? displayUnit(unitSpec('mm'), ctx.units) : id === 'speed' ? displayUnit(unitSpec('km_h'), ctx.units)
+        : ctx.paths[c.paths[0] ?? '']?.unit ?? 'count';
       return `${name} ${range(c.min, c.max, unit)}`;
     }
     case 'ref': {
@@ -61,7 +64,7 @@ export function summarize(c: Condition, ctx: Ctx): string {
         const n = c.where.find((w) => w.kind === 'number');
         const z = zone && zone.kind === 'choice' ? choiceLabel('armor_zones', zone.anyOf[0] ?? '') : 'Any zone';
         const m = n && n.kind === 'number' && n.paths[0] === 'thickness' ? 'physical' : 'effective';
-        return `Armor (${z}, ${m}) ${n && n.kind === 'number' ? range(n.min, n.max, 'mm') : ''}`.trim();
+        return `Armor (${z}, ${m}) ${n && n.kind === 'number' ? range(n.min, n.max, displayUnit(unitSpec('mm'), ctx.units)) : ''}`.trim();
       }
       if (c.rows === 'engagements') {
         const parts: string[] = [];
@@ -97,6 +100,7 @@ export function FilterBar(props: { query: LibraryQuery; onChange: (q: LibraryQue
   const tags = useTags().data ?? [];
   const collections = useCollections().data ?? [];
   const paths = useIndexedPaths(props.types).data ?? [];
+  const units = useUnitPrefs();
   const labels = useChoiceLabels(['nations', 'families', 'eras', 'gun_types', 'armor_zones', 'outcomes', ...props.types.map((t) => `roles_${t}`)]).data ?? {};
   const ids = refIds(query.conditions);
   const cards = useQuery({
@@ -112,7 +116,12 @@ export function FilterBar(props: { query: LibraryQuery; onChange: (q: LibraryQue
     tags: Object.fromEntries(tags.map((t) => [t.id, t.name])),
     collections: Object.fromEntries(collections.map((c) => [c.id, c.name])),
     cards,
-    paths: Object.fromEntries(paths.map((p) => [p.path, { label: p.label, ...(p.unit ? { unit: p.unit.metric } : {}), ...(p.list ? { list: p.list } : {}) }])),
+    paths: Object.fromEntries(paths.map((p) => [p.path, {
+      label: p.label,
+      ...(p.unit ? { unit: displayUnit({ quantity: p.quantity ?? 'count', unit: p.unit }, units) } : {}),
+      ...(p.list ? { list: p.list } : {}),
+    }])),
+    units,
   };
 
   // An open editor refers to a chip by position; if the filters change underneath it, close it.

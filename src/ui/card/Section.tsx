@@ -1,4 +1,5 @@
-import type { Card, FieldDef, FieldGroup, FieldValue, UnitSystem } from '../../core/domain/types';
+import type { Card, FieldDef, FieldGroup, FieldValue } from '../../core/domain/types';
+import type { UnitPrefs } from '../../core/units/prefs';
 import { FieldEditor } from '../fields/FieldEditor';
 import { computedValue } from '../fields/ComputedField';
 import { FieldCites } from '../citations/citations';
@@ -11,7 +12,7 @@ export function isFieldEmpty(f: FieldDef, card: Card): boolean {
 export function Section(props: {
   group: FieldGroup;
   card: Card;
-  unitSystem: UnitSystem;
+  units: UnitPrefs;
   hideEmpty: boolean;
   collapsed: boolean;
   onToggle: () => void;
@@ -54,7 +55,7 @@ export function Section(props: {
                     onChange={(v) => props.onFieldChange(f.key, v)}
                     typeKey={card.typeKey}
                     card={card}
-                    unitSystem={props.unitSystem}
+                    units={props.units}
                     idBase={f.key}
                   />
                   {f.kind !== 'computed' && (

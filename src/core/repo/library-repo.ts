@@ -1,6 +1,6 @@
 import type { SqlDriver, SqlValue } from '../db/driver';
 import {
-  isComputedConfig, isNumberConfig, isRowsConfig, type CardCover, type ChoiceConfig, type ColumnDef, type CoverLookup, type UnitSystem,
+  isComputedConfig, isNumberConfig, isRowsConfig, type CardCover, type ChoiceConfig, type ColumnDef, type CoverLookup, type Quantity, type UnitSystem,
 } from '../domain/types';
 import { foldText } from '../text';
 import { compileQuery, ftsMatchExpr } from '../search/compile';
@@ -12,6 +12,7 @@ export type IndexedPath = {
   label: string;
   kind: 'number' | 'choice' | 'ref' | 'date';
   unit?: Record<UnitSystem, string>;
+  quantity?: Quantity;
   list?: string;
   targetTypes?: string[];
 };
@@ -163,9 +164,9 @@ export class LibraryRepo {
       if (!out.has(p.path)) out.set(p.path, p);
     };
     const leaf = (col: ColumnDef, path: string, label: string, typeKey: string, allowRefs: boolean) => {
-      if (col.kind === 'number' && isNumberConfig(col.config)) add({ path, label, kind: 'number', unit: col.config.unit });
-      else if (col.kind === 'range' && isNumberConfig(col.config)) add({ path, label, kind: 'number', unit: col.config.unit });
-      else if (col.kind === 'computed' && isComputedConfig(col.config)) add({ path, label, kind: 'number', unit: col.config.unit });
+      if (col.kind === 'number' && isNumberConfig(col.config)) add({ path, label, kind: 'number', unit: col.config.unit, quantity: col.config.quantity });
+      else if (col.kind === 'range' && isNumberConfig(col.config)) add({ path, label, kind: 'number', unit: col.config.unit, quantity: col.config.quantity });
+      else if (col.kind === 'computed' && isComputedConfig(col.config)) add({ path, label, kind: 'number', unit: col.config.unit, quantity: col.config.quantity });
       else if (col.kind === 'date') add({ path, label, kind: 'date' });
       else if (col.kind === 'choice') {
         const cfg = col.config as ChoiceConfig;

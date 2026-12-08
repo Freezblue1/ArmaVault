@@ -3,6 +3,7 @@ import { formatFuzzy, parseFuzzy } from '../../core/domain/fuzzy-date';
 import type { FieldValue, FuzzyDate, NumberConfig } from '../../core/domain/types';
 import { formatQuantity, parseNumberInput } from '../../core/units/format';
 import { fromSI, toSI, unitLabel } from '../../core/units/units';
+import { displayUnit } from '../../core/units/prefs';
 import { InlineInput } from './InlineInput';
 import type { FieldEditorProps } from './types';
 import { useInlineEdit, type Parsed } from './useInlineEdit';
@@ -22,7 +23,7 @@ export function TextField(p: FieldEditorProps) {
 
 export function NumberField(p: FieldEditorProps) {
   const cfg = p.def.config as NumberConfig;
-  const unit = cfg.unit[p.unitSystem];
+  const unit = displayUnit(cfg, p.units);
   const format = useCallback(
     (v: FieldValue | undefined) => (typeof v?.v === 'number' ? `${v.approx ? '~' : ''}${editNumber(v.v, unit)}` : ''),
     [unit],
@@ -52,7 +53,7 @@ export function NumberField(p: FieldEditorProps) {
 
 export function RangeField(p: FieldEditorProps) {
   const cfg = p.def.config as NumberConfig;
-  const unit = cfg.unit[p.unitSystem];
+  const unit = displayUnit(cfg, p.units);
   const format = useCallback(
     (v: FieldValue | undefined) => {
       const r = v?.v as { min?: number; max?: number } | undefined;

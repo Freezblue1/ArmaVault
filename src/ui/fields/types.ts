@@ -1,4 +1,5 @@
-import type { Card, ColumnDef, FieldValue, Row, UnitSystem } from '../../core/domain/types';
+import type { Card, ColumnDef, FieldValue, Row } from '../../core/domain/types';
+import type { UnitPrefs } from '../../core/units/prefs';
 
 export type FieldEditorProps = {
   def: ColumnDef;
@@ -8,7 +9,7 @@ export type FieldEditorProps = {
   typeKey: string;
   card: Card;
   row?: Row;
-  unitSystem: UnitSystem;
+  units: UnitPrefs;
   /** Base for test ids and element ids: the field key, or a row cell path. */
   idBase: string;
   /** Compact rendering inside table cells. */

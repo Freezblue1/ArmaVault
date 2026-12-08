@@ -1,6 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import type { LibraryQuery } from '../core/search/query-types';
-import type { Card, CardCategory, FieldValue, UnitSystem } from '../core/domain/types';
+import type { Card, CardCategory, FieldValue } from '../core/domain/types';
+import { DEFAULT_UNIT_PREFS, type UnitPrefs } from '../core/units/prefs';
 import { useRepos } from './repo-context';
 import { pendingSaves } from './pending-saves';
 
@@ -134,7 +135,22 @@ export function useSetField(cardId: string) {
   });
 }
 
-/** Phase 1 shows metric; the toggle arrives in phase 6. */
-export function useUnitSystem(): UnitSystem {
-  return 'metric';
+export const settingsKeys = { all: ['settings'] as const, units: ['settings', 'units'] as const, theme: ['settings', 'theme'] as const };
+
+/** How values are shown and typed (metric/imperial plus overrides); metric until loaded. */
+export function useUnitPrefs(): UnitPrefs {
+  const repos = useRepos();
+  return useQuery({ queryKey: settingsKeys.units, queryFn: () => repos.settings.unitPrefs() }).data ?? DEFAULT_UNIT_PREFS;
+}
+
+export function useSetUnitPrefs() {
+  const repos = useRepos();
+  const client = useQueryClient();
+  return useMutation<void, Error, UnitPrefs>({
+    mutationFn: (prefs) => repos.settings.setUnitPrefs(prefs),
+    onSuccess: async () => {
+      await client.invalidateQueries({ queryKey: settingsKeys.all });
+      await client.invalidateQueries({ queryKey: qk.cards });
+    },
+  });
 }
