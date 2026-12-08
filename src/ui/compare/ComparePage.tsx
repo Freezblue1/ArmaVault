@@ -104,8 +104,9 @@ export function ComparePage() {
   };
   const save = async (name: string) => {
     const created = await repos.comparisons.create(name, shownIds);
-    await invalidateOrganize(client);
+    // Switch to the saved address first, so the page never lags behind its new sidebar entry.
     void navigate(`/compare/${created.id}`, { replace: true });
+    await invalidateOrganize(client);
   };
   const shown = data?.cards ?? [];
   const shownIds = shown.map((c) => c.id);
