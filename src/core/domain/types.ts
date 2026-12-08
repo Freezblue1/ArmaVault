@@ -74,7 +74,12 @@ export type ColumnDef = {
 
 export type FieldDef = ColumnDef & { id: string; sortOrder: number; isBuiltin: boolean; hidden: boolean };
 
-export type FieldGroup = { id: string; key: string; label: string; sortOrder: number; fields: FieldDef[] };
+export type FieldGroup = {
+  id: string; key: string; label: string; sortOrder: number; fields: FieldDef[];
+  /** The root section this one was copied from (Round B §9.1); null for originals. */
+  copiedFrom: string | null;
+  isBuiltin: boolean;
+};
 
 export type CardCategory = 'vehicle' | 'reference';
 
@@ -87,6 +92,8 @@ export type CardTypeSummary = {
   category: CardCategory;
   isBuiltin: boolean;
   sortOrder: number;
+  /** Up to three field paths shown on library tiles; null = the built-in default or none. */
+  tileFields: string[] | null;
 };
 
 export type CardType = CardTypeSummary & { groups: FieldGroup[] };

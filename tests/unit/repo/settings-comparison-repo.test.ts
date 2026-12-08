@@ -81,7 +81,7 @@ describe('migration 006', () => {
     await runMigrations(db, MIGRATIONS.filter((m) => m.version <= 5));
     await runMigrations(db, MIGRATIONS);
     const [{ user_version }] = await db.query<{ user_version: number }>('PRAGMA user_version') as [{ user_version: number }];
-    expect(user_version).toBe(6);
+    expect(user_version).toBe(MIGRATIONS[MIGRATIONS.length - 1]!.version);
     const tables = (await db.query<{ name: string }>(`SELECT name FROM sqlite_master WHERE type = 'table'`)).map((t) => t.name);
     expect(tables).toEqual(expect.arrayContaining(['comparison', 'setting']));
     await db.execute(`INSERT INTO comparison (id, name, card_ids, created_at, updated_at) VALUES ('c', 'n', '[]', 't', 't')`);
