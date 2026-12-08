@@ -180,3 +180,12 @@ describe('ChoiceRepo editing', () => {
     expect((await repos.choices.items('ammo_types')).some((i) => i.key === 'he')).toBe(false);
   });
 });
+
+describe('ChoiceRepo filter paths', () => {
+  it('lists the top-level paths a list is used at', async () => {
+    const { repos } = await makeTestRepos();
+    expect(await repos.choices.filterPaths('manufacturers')).toEqual(['manufacturers']);
+    expect(await repos.choices.filterPaths('ammo_types')).toEqual([]);
+    expect(await repos.choices.filterPaths('roles_tank')).toEqual(['role']);
+  });
+});

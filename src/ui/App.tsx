@@ -11,6 +11,8 @@ import { CollectionPage, LibraryHome, SmartPage, TagPage } from './library/route
 import { SettingsView } from './settings/SettingsView';
 import { TypesPage } from './settings/types/TypesPage';
 import { TypeEditorPage } from './settings/types/TypeEditorPage';
+import { ListsPage } from './settings/lists/ListsPage';
+import { ListEditorPage } from './settings/lists/ListEditorPage';
 import { LineagePage } from './lineage/LineagePage';
 import { GraphPage } from './graph/GraphPage';
 import { TimelinePage } from './timeline/TimelinePage';
@@ -64,6 +66,8 @@ export function AppRoutes() {
         <Route path="settings" element={<SettingsView />} />
         <Route path="settings/types" element={<TypesPage />} />
         <Route path="settings/types/:key" element={<TypeEditorPage />} />
+        <Route path="settings/lists" element={<ListsPage />} />
+        <Route path="settings/lists/:key" element={<ListEditorPage />} />
         <Route path="compare" element={<ComparePage />} />
         <Route path="compare/:id" element={<ComparePage />} />
         <Route path="lineage" element={<LineagePage />} />

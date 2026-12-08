@@ -290,6 +290,12 @@ export class ChoiceRepo {
     return { sql: `(${parts.join(' OR ')})`, args };
   }
 
+  /** Top-level field paths that use this list (library filters can only target these). */
+  async filterPaths(listKey: string): Promise<string[]> {
+    const u = (await this.listUses()).get(listKey);
+    return [...new Set([...(u?.direct.values() ?? [])].flatMap((s) => [...s]).filter((p) => !p.includes('.')))];
+  }
+
   /** Live cards per item key of this list, table rows included. */
   async usage(listKey: string): Promise<Record<string, number>> {
     const f = this.pathFilter((await this.listUses()).get(listKey));
