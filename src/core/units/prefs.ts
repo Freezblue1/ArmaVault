@@ -46,3 +46,21 @@ export function unitSpec(metric: string): { quantity: Quantity; unit: Record<Uni
   if (!def) throw new Error(`Unknown unit: ${metric}`);
   return { quantity: def.quantity, unit: { metric, imperial: imperialOf(metric) } };
 }
+
+const DEFAULT_UNITS: Record<Quantity, [string, string, number]> = {
+  length: ['m', 'ft', 2], mass: ['kg', 'lb', 0], power: ['hp_metric', 'hp_mech', 0], force: ['kN', 'lbf', 1],
+  speed: ['km_h', 'mph', 0], climb_rate: ['m_s', 'ft_min', 1], velocity: ['m_s', 'ft_s', 0], pressure: ['kg_cm2', 'psi', 2],
+  area: ['m2', 'ft2', 1], volume: ['L', 'gal_us', 0], angle: ['deg', 'deg', 0], power_to_weight: ['hp_t', 'hp_short_ton', 1],
+  wing_loading: ['kg_m2', 'lb_ft2', 0], rate_of_fire: ['rpm', 'rpm', 0], count: ['count', 'count', 0],
+};
+
+/** The display units a new field that measures `q` starts with (parent design §7.3). */
+export function defaultUnits(q: Quantity): Record<UnitSystem, string> {
+  const [metric, imperial] = DEFAULT_UNITS[q];
+  return { metric, imperial };
+}
+
+/** Decimals a new field that measures `q` shows. */
+export function defaultPrecision(q: Quantity): number {
+  return DEFAULT_UNITS[q][2];
+}

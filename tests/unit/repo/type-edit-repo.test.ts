@@ -4,6 +4,7 @@ import { installBuiltins } from '../../../src/core/builtin/install';
 import { defaultClock, defaultIdGen } from '../../../src/core/ids';
 import { COMMON_SECTIONS } from '../../../src/core/repo/type-edit-repo';
 import type { Repositories } from '../../../src/core/repo';
+import { defaultPrecision, defaultUnits } from '../../../src/core/units/prefs';
 
 describe('type storage', () => {
   it('reads copied_from and tile_fields', async () => {
@@ -149,5 +150,112 @@ describe('types and sections', () => {
     const names = (await repos.typeEdit.typesUsingSection('origin')).map((t) => t.name);
     expect(names).toEqual(expect.arrayContaining(['Tank', 'Aircraft', 'Gun', 'Engine']));
     expect(names).not.toContain('Conflict');
+  });
+});
+
+const length = { quantity: 'length' as const, unit: { metric: 'mm', imperial: 'in' } };
+
+async function shipWithArmament(repos: Repositories) {
+  await ship(repos);
+  await repos.typeEdit.addSection('ship', 'Armament');
+}
+const fieldOf = async (repos: Repositories, typeKey: string, key: string) =>
+  (await repos.cardTypes.get(typeKey)).groups.flatMap((g) => g.fields).find((f) => f.key === key);
+
+describe('fields', () => {
+  it('adds a number field with a c_ key, default units and order', async () => {
+    const { repos } = await makeTestRepos();
+    await shipWithArmament(repos);
+    const f = await repos.typeEdit.addField('ship_armament', { label: 'Main battery calibre', kind: 'number', config: length });
+    expect(f).toMatchObject({ key: 'c_main_battery_calibre', isBuiltin: false, label: 'Main battery calibre' });
+    expect(f.config).toMatchObject({ quantity: 'length', unit: { metric: 'mm', imperial: 'in' }, precision: defaultPrecision('length') });
+    const g = (await repos.cardTypes.get('ship')).groups.find((x) => x.key === 'ship_armament')!;
+    expect(g.fields.at(-1)!.key).toBe('c_main_battery_calibre');
+    await expect(repos.typeEdit.addField('ship_armament', { label: 'main battery CALIBRE', kind: 'number', config: length }))
+      .rejects.toThrow('Another field on Ship is already called "Main battery calibre"');
+    expect(defaultUnits('speed')).toEqual({ metric: 'km_h', imperial: 'mph' });
+  });
+
+  it('refuses a label already used on another type of the section', async () => {
+    const { repos } = await makeTestRepos();
+    await expect(repos.typeEdit.addField('origin', { label: 'crew', kind: 'number', config: { quantity: 'count', unit: { metric: 'count', imperial: 'count' } } }))
+      .rejects.toThrow('Another field on Tank is already called "Crew"');
+  });
+
+  it('keeps keys unique against deleted fields', async () => {
+    const { repos } = await makeTestRepos();
+    await shipWithArmament(repos);
+    const a = await repos.typeEdit.addField('ship_armament', { label: 'Rotor diameter', kind: 'number', config: length });
+    await repos.typeEdit.deleteField(a.id);
+    const b = await repos.typeEdit.addField('ship_armament', { label: 'Rotor diameter', kind: 'number', config: length });
+    expect(b.key).toBe('c_rotor_diameter_2');
+  });
+
+  it('updates labels and settings but not kind or measures', async () => {
+    const { repos } = await makeTestRepos();
+    await shipWithArmament(repos);
+    const f = await repos.typeEdit.addField('ship_armament', { label: 'Calibre', kind: 'number', config: length });
+    await repos.typeEdit.updateField(f.id, { label: 'Gun calibre', help: 'Largest gun', config: { precision: 0, better: 'higher' } });
+    expect(await fieldOf(repos, 'ship', f.key)).toMatchObject({ label: 'Gun calibre', help: 'Largest gun', config: { precision: 0, better: 'higher', quantity: 'length' } });
+    await expect(repos.typeEdit.updateField(f.id, { config: { quantity: 'mass' } })).rejects.toThrow('What a field measures can’t change');
+    const crew = (await fieldOf(repos, 'tank', 'crew'))!;
+    await repos.typeEdit.updateField(crew.id, { label: 'Crew size', hidden: true });
+    expect(await fieldOf(repos, 'tank', 'crew')).toMatchObject({ label: 'Crew size', hidden: true });
+    await expect(repos.typeEdit.updateField(crew.id, { help: 'x' })).rejects.toThrow('Built-in fields keep their settings');
+    await expect(repos.typeEdit.updateField(crew.id, { config: { precision: 1 } })).rejects.toThrow('Built-in fields keep their settings');
+  });
+
+  it('refuses tables inside owner tables and keys their columns', async () => {
+    const { repos } = await makeTestRepos();
+    await shipWithArmament(repos);
+    await expect(repos.typeEdit.addField('ship_armament', {
+      label: 'Turrets', kind: 'rows', config: { columns: [{ key: '', label: 'Guns', kind: 'rows', config: { columns: [] } }] },
+    })).rejects.toThrow('A table can’t contain another table');
+    const t = await repos.typeEdit.addField('ship_armament', {
+      label: 'Turrets', kind: 'rows',
+      config: { columns: [{ key: '', label: 'Name', kind: 'text', config: {} }, { key: '', label: 'Name', kind: 'number', config: length }] },
+    });
+    expect((t.config as { columns: { key: string }[] }).columns.map((c) => c.key)).toEqual(['c_name', 'c_name_2']);
+  });
+
+  it('deletes and restores a field keeping its values', async () => {
+    const { repos } = await makeTestRepos();
+    await shipWithArmament(repos);
+    await repos.typeEdit.addField('ship_armament', { label: 'Displacement', kind: 'number', config: { quantity: 'mass', unit: { metric: 't', imperial: 'short_ton' } } });
+    const f = await repos.typeEdit.addField('ship_armament', { label: 'Main battery calibre', kind: 'number', config: length });
+    const card = await repos.cards.create({ typeKey: 'ship', name: 'Yamato', data: { c_main_battery_calibre: { v: 0.46 } } });
+    expect(await repos.typeEdit.fieldUsage('c_main_battery_calibre', ['ship'])).toBe(1);
+    await repos.typeEdit.deleteField(f.id);
+    expect(await fieldOf(repos, 'ship', f.key)).toBeUndefined();
+    expect((await repos.typeEdit.deletedFields('ship_armament')).map((x) => x.key)).toEqual(['c_main_battery_calibre']);
+    expect((await repos.cards.get(card.id))!.data.c_main_battery_calibre).toEqual({ v: 0.46 });
+    await repos.typeEdit.restoreField(f.id);
+    const g = (await repos.cardTypes.get('ship')).groups.find((x) => x.key === 'ship_armament')!;
+    expect(g.fields.map((x) => x.key)).toEqual(['c_displacement', 'c_main_battery_calibre']);
+  });
+
+  it('refuses to delete built-in fields', async () => {
+    const { repos } = await makeTestRepos();
+    const crew = (await fieldOf(repos, 'tank', 'crew'))!;
+    await expect(repos.typeEdit.deleteField(crew.id)).rejects.toThrow('Built-in fields can’t be deleted; hide them instead');
+  });
+
+  it('moves fields within a section', async () => {
+    const { repos } = await makeTestRepos();
+    await shipWithArmament(repos);
+    await repos.typeEdit.addField('ship_armament', { label: 'A', kind: 'text', config: {} });
+    const b = await repos.typeEdit.addField('ship_armament', { label: 'B', kind: 'text', config: {} });
+    await repos.typeEdit.moveField(b.id, 0);
+    const g = (await repos.cardTypes.get('ship')).groups.find((x) => x.key === 'ship_armament')!;
+    expect(g.fields.map((x) => x.label)).toEqual(['B', 'A']);
+  });
+
+  it('checks choice lists and link targets', async () => {
+    const { repos } = await makeTestRepos();
+    await shipWithArmament(repos);
+    await expect(repos.typeEdit.addField('ship_armament', { label: 'Hull', kind: 'choice', config: { list: 'nope' } })).rejects.toThrow('Unknown choice list: nope');
+    await expect(repos.typeEdit.addField('ship_armament', { label: 'Guns', kind: 'reference', config: { targetTypes: [] } })).rejects.toThrow('Pick at least one card type to link to');
+    const ref = await repos.typeEdit.addField('ship_armament', { label: 'Guns', kind: 'reference', config: { targetTypes: ['gun'], multi: true } });
+    expect(ref.config).toEqual({ targetTypes: ['gun'], multi: true });
   });
 });
