@@ -56,6 +56,11 @@ type QueryPage = {
 export class WikiClient {
   constructor(private readonly web: WebFetcher) {}
 
+  /** Raw bytes of a picture (an upload.wikimedia.org URL from `images`). */
+  download(url: string): Promise<Uint8Array> {
+    return this.web.getBytes(url);
+  }
+
   async search(q: string): Promise<SearchHit[]> {
     const url = `${WIKI_API}?${query({
       action: 'query', format: 'json', formatversion: 2, generator: 'search', gsrlimit: 10, gsrsearch: q, maxlag: 5,

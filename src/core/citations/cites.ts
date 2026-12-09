@@ -9,6 +9,17 @@ const isObject = (x: unknown): x is Record<string, unknown> => typeof x === 'obj
 const isFieldValue = (x: unknown): x is FieldValue => isObject(x) && 'v' in x;
 const hasCites = (fv: FieldValue | undefined): fv is FieldValue & { cites: Citation[] } => Boolean(fv?.cites?.length);
 
+function deepEqual(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (Array.isArray(a) || Array.isArray(b)) {
+    return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => deepEqual(x, b[i]));
+  }
+  if (!isObject(a) || !isObject(b)) return false;
+  const ka = Object.keys(a).filter((k) => a[k] !== undefined);
+  const kb = Object.keys(b).filter((k) => b[k] !== undefined);
+  return ka.length === kb.length && ka.every((k) => deepEqual(a[k], b[k]));
+}
+
 function mergeRows(prev: unknown, next: unknown[]): unknown[] {
   const before = new Map<string, Row>();
   if (Array.isArray(prev)) for (const r of prev) if (isObject(r) && typeof r._id === 'string') before.set(r._id, r as Row);
@@ -43,6 +54,11 @@ export function mergeKeepingCites(prev: FieldValue | undefined, next: FieldValue
     out = { ...out, v: mergeRows(prev.v, next.v) };
   }
   if (!('cites' in next) && hasCites(prev)) out = { ...out, cites: prev.cites };
+  // The import marker says "this is what Wikipedia said": it survives only an unchanged value (Round C §9.1).
+  if (prev !== undefined) {
+    const { imported: _drop, ...rest } = out;
+    out = deepEqual(prev.v, next.v) && (next.imported ?? prev.imported) ? { ...rest, imported: (next.imported ?? prev.imported)! } : rest;
+  }
   return out;
 }
 

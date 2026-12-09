@@ -63,7 +63,8 @@ async function main(): Promise<void> {
     const files = pictureFiles(a, e);
     const infos = await client.images(files);
     if (a.title === 'Tiger II') {
-      const lead = infos.find((i) => i.shared);
+      // The picture the import ticks by default: the first Commons file in pictureFiles order.
+      const lead = files.map((f) => infos.find((i) => i.shared && i.file === f)).find(Boolean);
       if (lead) await new RecordingFetcher().getBytes(lead.url);
     }
   }

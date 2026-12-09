@@ -90,21 +90,38 @@ export class CardRepo {
     await reindexReferrers(tx, this.types, cardId);
   }
 
-  async create(input: { typeKey: string; name?: string; data?: CardData; isSample?: boolean }): Promise<Card> {
-    const type = await this.types.get(input.typeKey);
+  /** Creates a card; inside `tx` (another repo's transaction) it joins that transaction. */
+  async create(input: { typeKey: string; name?: string; data?: CardData; isSample?: boolean }, tx?: SqlDriver): Promise<Card> {
+    const db = tx ?? this.db;
+    const type = await this.types.get(input.typeKey, db);
     const data = this.normalizeData(type, input.data ?? {});
     const name = input.name?.trim() || this.defaultName(type);
     const id = this.ids();
     const now = this.clock();
-    await this.db.transaction(async (tx) => {
-      await tx.execute(
+    await db.transaction(async (t) => {
+      await t.execute(
         `INSERT INTO card (id, card_type_id, name, name_fold, data, is_sample, created_at, updated_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
         [id, type.id, name, foldText(name), JSON.stringify(data), input.isSample ? 1 : 0, now, now],
       );
-      await this.reindex(tx, id);
+      await this.reindex(t, id);
     });
+    if (tx) {
+      const [row] = await tx.query<CardRow>(`${CARD_SELECT} WHERE c.id = ?`, [id]);
+      return { ...toCard(row!), cover: null };
+    }
     return (await this.get(id))!;
+  }
+
+  /** Replaces every value of a card inside `tx`, validating each field like `setField`, then re-indexes. */
+  async replaceData(id: string, data: CardData, tx: SqlDriver): Promise<void> {
+    const [row] = await tx.query<{ type_key: string }>(
+      'SELECT t.key AS type_key FROM card c JOIN card_type t ON t.id = c.card_type_id WHERE c.id = ? AND c.deleted_at IS NULL', [id],
+    );
+    if (!row) throw new Error(`Card not found: ${id}`);
+    const normalized = this.normalizeData(await this.types.get(row.type_key, tx), data);
+    await tx.execute('UPDATE card SET data = ?, updated_at = ? WHERE id = ?', [JSON.stringify(normalized), this.clock(), id]);
+    await this.reindex(tx, id);
   }
 
   async get(id: string, opts: { includeDeleted?: boolean } = {}): Promise<Card | null> {

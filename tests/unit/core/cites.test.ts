@@ -6,6 +6,23 @@ const c1 = { sourceId: 's1', page: '12' };
 const c2 = { sourceId: 's2' };
 
 describe('mergeKeepingCites', () => {
+  const imported = { from: 'wikipedia' as const, ref: 'Tiger II@1', at: '2026-12-09T00:00:00.000Z' };
+  it('drops the import marker when the owner changes the value, keeping citations', () => {
+    expect(mergeKeepingCites({ v: 5, imported, cites: [c1] }, { v: 6 })).toEqual({ v: 6, cites: [c1] });
+    expect(mergeKeepingCites({ v: 5, imported, cites: [c1] }, { v: 6, imported })).toEqual({ v: 6, cites: [c1] });
+  });
+
+  it('keeps the import marker when the value is unchanged', () => {
+    expect(mergeKeepingCites({ v: 5, imported, cites: [c1] }, { v: 5 })).toEqual({ v: 5, imported, cites: [c1] });
+    expect(mergeKeepingCites({ v: { y: 1944 }, imported }, { v: { y: 1944 }, approx: true })).toEqual({ v: { y: 1944 }, approx: true, imported });
+  });
+
+  it('applies the same rule to table cells', () => {
+    const prev = { v: [{ _id: 'r1', count: { v: 2, imported }, rounds: { v: 80, imported } }] };
+    const next = { v: [{ _id: 'r1', count: { v: 2 }, rounds: { v: 86 } }] };
+    expect(mergeKeepingCites(prev, next)).toEqual({ v: [{ _id: 'r1', count: { v: 2, imported }, rounds: { v: 86 } }] });
+  });
+
   it('keeps the previous citations when the new value says nothing about them', () => {
     expect(mergeKeepingCites({ v: 40, cites: [c1] }, { v: 45 })).toEqual({ v: 45, cites: [c1] });
     expect(mergeKeepingCites({ v: 40, approx: true, cites: [c1] }, { v: 45 })).toEqual({ v: 45, cites: [c1] });

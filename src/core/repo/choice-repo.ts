@@ -76,8 +76,8 @@ export class ChoiceRepo {
     private readonly cardTypes: CardTypeRepo,
   ) {}
 
-  async items(listKey: string): Promise<ChoiceItem[]> {
-    const rows = await this.db.query<ItemRow>(
+  async items(listKey: string, db: SqlDriver = this.db): Promise<ChoiceItem[]> {
+    const rows = await db.query<ItemRow>(
       `SELECT i.id, l.key AS list_key, i.key, i.label, i.sort_order, i.color, i.meta
          FROM choice_item i JOIN choice_list l ON l.id = i.choice_list_id
         WHERE l.key = ? AND i.deleted_at IS NULL
@@ -88,14 +88,14 @@ export class ChoiceRepo {
   }
 
   /** The live item whose label or an alias matches, ignoring case and accents. */
-  async find(listKey: string, label: string): Promise<ChoiceItem | null> {
+  async find(listKey: string, label: string, db: SqlDriver = this.db): Promise<ChoiceItem | null> {
     const fold = foldText(label);
-    const items = await this.items(listKey);
+    const items = await this.items(listKey, db);
     return items.find((i) => foldText(i.label) === fold) ?? items.find((i) => i.aliases.some((a) => foldText(a) === fold)) ?? null;
   }
 
-  async allowsQuickAdd(listKey: string): Promise<boolean> {
-    const [row] = await this.db.query<{ allow_quick_add: number }>(
+  async allowsQuickAdd(listKey: string, db: SqlDriver = this.db): Promise<boolean> {
+    const [row] = await db.query<{ allow_quick_add: number }>(
       'SELECT allow_quick_add FROM choice_list WHERE key = ? AND deleted_at IS NULL', [listKey],
     );
     return row?.allow_quick_add === 1;
@@ -283,10 +283,10 @@ export class ChoiceRepo {
   }
 
   /** Adds an item from the list editor (allowed even when quick-add is off). */
-  async addItem(listKey: string, label: string): Promise<ChoiceItem> {
+  async addItem(listKey: string, label: string, db: SqlDriver = this.db): Promise<ChoiceItem> {
     const clean = cleanLabel(label);
     if (!clean) throw new Error('A choice needs a label');
-    return this.db.transaction(async (tx) => {
+    return db.transaction(async (tx) => {
       const list = await this.listRow(listKey, tx);
       const rows = await tx.query<{ key: string; label: string; label_fold: string; deleted_at: string | null }>(
         'SELECT key, label, label_fold, deleted_at FROM choice_item WHERE choice_list_id = ?', [list.id],

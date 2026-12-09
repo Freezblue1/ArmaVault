@@ -104,10 +104,24 @@ export class SourceRepo {
     return row ? toSource(row) : null;
   }
 
-  async create(input: SourceInput): Promise<Source> {
+  /** The live source with exactly this URL (the import reuses its sources). */
+  async findByUrl(url: string, db: SqlDriver = this.db): Promise<Source | null> {
+    const [row] = await db.query<SourceRow>(`SELECT ${COLS} FROM source WHERE url = ? AND deleted_at IS NULL ORDER BY created_at LIMIT 1`, [url]);
+    return row ? toSource(row) : null;
+  }
+
+  async create(input: SourceInput, tx?: SqlDriver): Promise<Source> {
     const s = this.clean(input);
     const id = this.ids();
     const now = this.clock();
+    if (tx) {
+      await tx.execute(
+        `INSERT INTO source (id, kind, title, author, publisher, year, url, notes, fold, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [id, s.kind, s.title, s.author, s.publisher, s.year, s.url, s.notes, foldText(`${s.title} ${s.author ?? ''}`), now, now],
+      );
+      return { id, ...s, deleted: false };
+    }
     await this.db.execute(
       `INSERT INTO source (id, kind, title, author, publisher, year, url, notes, fold, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,

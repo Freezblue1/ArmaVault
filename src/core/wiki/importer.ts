@@ -1,10 +1,11 @@
 import type { SqlDriver } from '../db/driver';
-import type { CardType, ChoiceConfig, ColumnDef, FieldDef, FieldValue, FuzzyDate, ReferenceConfig, RowsConfig } from '../domain/types';
+import type { CardData, CardType, ChoiceConfig, ColumnDef, FieldDef, FieldValue, FuzzyDate, ReferenceConfig, Row, RowsConfig, TextConfig } from '../domain/types';
 import type { Clock, IdGen } from '../ids';
 import type { Repositories } from '../repo';
 import { foldText } from '../text';
 import { collectCandidates, type AlsoLine, type Candidate, type Labels, type RowCandidate } from './candidates';
 import { articleUrl, pictureFiles, referencedIds, type Article, type Entity, type ImageInfo, type SearchHit, type WikiClient } from './client';
+import { parseDate } from './mapping';
 import { findTemplates, param, stripMarkup } from './wikitext';
 
 /**
@@ -35,6 +36,15 @@ export type ImportPlan = {
   name: string;
 };
 export type ReadError = { error: 'not_found' | 'nothing' | 'disambiguation'; links?: string[] };
+export type Choices = {
+  name?: string;
+  rows: { fieldKey: string; tick: boolean; pick: number; createLinks?: string[] }[];
+  pictures: string[];
+};
+export type PictureState = 'start' | 'done' | 'failed';
+export type ApplyResult = { cardId: string; values: number; pictures: { file: string; ok: boolean }[] };
+
+const wikidataUrl = (qid: string) => `https://www.wikidata.org/wiki/${qid}`;
 
 type Repos = Pick<Repositories, 'cards' | 'cardTypes' | 'choices' | 'sources' | 'media'>;
 
@@ -144,6 +154,157 @@ export class WikiImporter {
     };
   }
 
+  /**
+   * Writes the ticked values, new choice items, new linked cards and the sources in one
+   * transaction (design §9.2), then downloads the ticked pictures one at a time.
+   */
+  async apply(plan: ImportPlan, choices: Choices, onPicture?: (file: string, state: PictureState) => void): Promise<ApplyResult> {
+    const repos = this.repos();
+    const at = this.clock();
+    const picked = choices.rows.flatMap((c) => {
+      const row = plan.rows.find((r) => r.fieldKey === c.fieldKey);
+      const cand = row?.candidates[c.pick];
+      return c.tick && row && cand ? [{ row, cand, pick: c.pick, createLinks: c.createLinks ?? [] }] : [];
+    });
+    const needs = (o: 'wikipedia' | 'wikidata') => picked.some((p) => p.cand.origin === o);
+
+    const { cardId, values } = await this.db.transaction(async (tx) => {
+      const source = async (url: string, title: string, publisher: string) =>
+        (await repos.sources.findByUrl(url, tx)) ??
+        (await repos.sources.create({ kind: 'website', title, url, publisher, notes: `Accessed ${at.slice(0, 10)}` }, tx));
+      const wp = needs('wikipedia') || choices.pictures.length
+        ? await source(plan.article.url, `${plan.article.title} — Wikipedia`, 'Wikipedia') : null;
+      const wd = needs('wikidata') && plan.entity
+        ? await source(wikidataUrl(plan.entity.id), `${plan.entity.label} (${plan.entity.id}) — Wikidata`, 'Wikidata') : null;
+      const mark = (origin: 'wikipedia' | 'wikidata'): Omit<FieldValue, 'v'> => {
+        const src = origin === 'wikipedia' ? wp : wd;
+        return {
+          imported: { from: origin, ref: origin === 'wikipedia' ? `${plan.article.title}@${plan.article.revid}` : plan.entity!.id, at },
+          ...(src ? { cites: [{ sourceId: src.id }] } : {}),
+        };
+      };
+
+      let card;
+      if ('cardId' in plan.target) {
+        const [row] = await tx.query<{ id: string; type_key: string; data: string }>(
+          'SELECT c.id, t.key AS type_key, c.data FROM card c JOIN card_type t ON t.id = c.card_type_id WHERE c.id = ? AND c.deleted_at IS NULL',
+          [plan.target.cardId],
+        );
+        if (!row) throw new Error('This card no longer exists');
+        card = { id: row.id, typeKey: row.type_key, data: JSON.parse(row.data) as CardData };
+      } else {
+        const c = await repos.cards.create({ typeKey: plan.target.typeKey, name: choices.name?.trim() || plan.name }, tx);
+        card = { id: c.id, typeKey: c.typeKey, data: c.data };
+      }
+      const type = await repos.cardTypes.get(card.typeKey, tx);
+      const data: CardData = { ...card.data };
+      let values = 0;
+      for (const p of picked) {
+        const f = type.groups.flatMap((g) => g.fields).find((x) => x.key === p.row.fieldKey);
+        if (!f) continue;
+        const v = await this.valueFor(tx, type, f, p.cand, p.row.perCandidate[p.pick]!, p.createLinks, data[f.key], mark(p.cand.origin));
+        if (v === undefined) continue;
+        data[f.key] = v;
+        values++;
+      }
+      await repos.cards.replaceData(card.id, data, tx);
+      return { cardId: card.id, values };
+    });
+
+    const pictures = await this.retryPictures(plan, cardId, choices.pictures, onPicture);
+    return { cardId, values, pictures };
+  }
+
+  /** Downloads pictures into the card's gallery, one at a time; a failure is reported and skipped. */
+  async retryPictures(plan: ImportPlan, cardId: string, files: string[], onPicture?: (file: string, state: PictureState) => void): Promise<ApplyResult['pictures']> {
+    const repos = this.repos();
+    const out: ApplyResult['pictures'] = [];
+    if (!files.length) return out;
+    const sourceId = (await repos.sources.findByUrl(plan.article.url))?.id ?? null;
+    for (const file of files) {
+      const info = plan.pictures.find((p) => p.file === file);
+      onPicture?.(file, 'start');
+      try {
+        if (!info) throw new Error(`Unknown picture ${file}`);
+        const bytes = await this.client.download(info.url);
+        const img = await repos.media.add(cardId, { bytes, nameHint: file });
+        const date = cleanDate(info.dateOriginal);
+        await repos.media.update(img.id, {
+          caption: info.caption || null,
+          credit: info.artist ? `${info.artist} via Wikimedia Commons` : 'Wikimedia Commons',
+          license: info.license || null,
+          licenseUrl: info.licenseUrl || null,
+          date,
+          sourceId,
+        });
+        out.push({ file, ok: true });
+        onPicture?.(file, 'done');
+      } catch (e) {
+        if (e instanceof Error && 'code' in e && (e as { code: string }).code === 'duplicate') {
+          out.push({ file, ok: true });
+          onPicture?.(file, 'done');
+          continue;
+        }
+        out.push({ file, ok: false });
+        onPicture?.(file, 'failed');
+      }
+    }
+    return out;
+  }
+
+  /** The stored value for one picked candidate; rows are appended to the table already there. */
+  private async valueFor(
+    tx: SqlDriver, type: CardType, f: FieldDef, c: Candidate, info: PlanRow['perCandidate'][number], createLinks: string[],
+    current: FieldValue | undefined, mark: Omit<FieldValue, 'v'>,
+  ): Promise<FieldValue | undefined> {
+    const repos = this.repos();
+    switch (c.kind) {
+      case 'number':
+        return { v: c.si, ...mark };
+      case 'date':
+        return { v: c.date, ...mark };
+      case 'text':
+        return { v: (f.config as TextConfig).multi ? [c.text] : c.text, ...mark };
+      case 'labels': {
+        if (f.kind !== 'choice') return undefined;
+        const listKey = repos.choices.listKeyFor(f, type.key);
+        const open = await repos.choices.allowsQuickAdd(listKey, tx);
+        const keys: string[] = [];
+        for (const label of (f.config as ChoiceConfig).multi ? c.labels : c.labels.slice(0, 1)) {
+          const item = (await repos.choices.find(listKey, label, tx)) ?? (open ? await repos.choices.addItem(listKey, label, tx) : null);
+          if (item && !keys.includes(item.key)) keys.push(item.key);
+        }
+        if (!keys.length) return undefined;
+        return { v: (f.config as ChoiceConfig).multi ? keys : keys[0], ...mark };
+      }
+      case 'rows': {
+        const col = linkColumn(f);
+        if (!col || !info.links?.length) return undefined;
+        const cols = (f.config as RowsConfig).columns;
+        const existing = Array.isArray(current?.v) ? (current.v as Row[]) : [];
+        const added: Row[] = [];
+        for (const link of info.links) {
+          const cand = c.rows.find((r) => r.link && foldText(r.link.title) === foldText(link.title));
+          let cardId = link.cardId;
+          if (!cardId && createLinks.some((t) => foldText(t) === foldText(link.title))) {
+            const target = (col.config as ReferenceConfig).targetTypes[0];
+            if (target) cardId = (await repos.cards.create({ typeKey: target, name: link.text || link.title }, tx)).id;
+          }
+          // A row needs its card: without one it would be offered again on every re-import.
+          if (!cardId) continue;
+          const row: Row = { _id: this.ids(), [col.key]: { v: (col.config as ReferenceConfig).multi ? [cardId] : cardId, ...mark } };
+          if (cand?.count !== undefined && cols.some((x) => x.key === 'count' && x.kind === 'number')) row.count = { v: cand.count, ...mark };
+          for (const [k, n] of Object.entries(cand?.numbers ?? {})) {
+            if (cols.some((x) => x.key === k && x.kind === 'number')) row[k] = { v: n, ...mark };
+          }
+          added.push(row);
+        }
+        if (!added.length) return undefined;
+        return { ...(current ?? {}), v: [...existing, ...added] };
+      }
+    }
+  }
+
   private row(
     f: FieldDef, section: string, current: FieldValue | undefined, candidates: Candidate[], pick: number,
     status: 'empty' | 'differs', perCandidate: PlanRow['perCandidate'],
@@ -242,6 +403,15 @@ export class WikiImporter {
       tick: galleryEmpty && i === 0,
     }));
   }
+}
+
+/** A Commons "DateTimeOriginal" read as a fuzzy date only when it's a plain date ("1944", "4 November 2004"). */
+function cleanDate(text: string): FuzzyDate | null {
+  const t = text.trim();
+  if (!t || !/^(c\.\s*)?(\d{1,2}\s+\w+\s+\d{4}|\w+\s+\d{4}|\d{4}(-\d\d(-\d\d)?)?)(\s+\d\d:\d\d(:\d\d)?)?$/.test(t)) return null;
+  const iso = /^(\d{4})(?:-(\d\d)(?:-(\d\d))?)?/.exec(t);
+  if (iso) return { y: Number(iso[1]), ...(iso[2] ? { m: Number(iso[2]) } : {}), ...(iso[2] && iso[3] ? { d: Number(iso[3]) } : {}) };
+  return parseDate(t);
 }
 
 /** The caption of an inline `[[File:…|thumb|Caption]]`: its last option that isn't a layout keyword. */
