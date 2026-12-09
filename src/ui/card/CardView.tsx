@@ -12,6 +12,7 @@ import { useRepos } from '../repo-context';
 import { Section } from './Section';
 import { Gallery } from '../gallery/Gallery';
 import { citationNumbers } from '../../core/citations/cites';
+import { importableKeys } from '../../core/wiki/candidates';
 import { CiteNumbers } from '../citations/citations';
 
 function useCollapsed(typeKey: string) {
@@ -130,6 +131,12 @@ function DeleteButton(props: { card: Card }) {
   );
 }
 
+/** Only types with a field the import can fill offer it (Round C design §5). */
+function canImportWiki(type: CardType): boolean {
+  const keys = importableKeys();
+  return type.groups.some((g) => g.fields.some((f) => !f.hidden && keys.has(f.key)));
+}
+
 function CardBody(props: { card: Card; type: CardType }) {
   const { card, type } = props;
   const navigate = useNavigate();
@@ -167,6 +174,11 @@ function CardBody(props: { card: Card; type: CardType }) {
               onClick={() => setHideEmpty((h) => !h)}>
               Hide empty fields
             </button>
+            {canImportWiki(type) && (
+              <button type="button" className="btn btn-quiet" data-testid="card-import-wiki" onClick={() => void navigate(`/import/wiki?card=${card.id}`)}>
+                Import from Wikipedia…
+              </button>
+            )}
             <button type="button" className="btn btn-quiet" data-testid="card-edit-type" onClick={() => void navigate(`/settings/types/${type.key}`)}>
               Edit {type.name} fields…
             </button>

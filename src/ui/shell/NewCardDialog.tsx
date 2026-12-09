@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { TypeIcon } from '../icons';
-import { invalidateCards, useCardTypes } from '../queries';
+import { importableKeys } from '../../core/wiki/candidates';
+import { invalidateCards, useCardType, useCardTypes } from '../queries';
 import { useRepos } from '../repo-context';
 
 export function NewCardDialog(props: { onClose: () => void }) {
@@ -14,6 +15,13 @@ export function NewCardDialog(props: { onClose: () => void }) {
   const [name, setName] = useState('');
   const [error, setError] = useState<string | null>(null);
   const nameRef = useRef<HTMLInputElement>(null);
+  const picked = useCardType(typeKey).data;
+  const keys = importableKeys();
+  const canImport = !!picked && picked.groups.some((g) => g.fields.some((f) => !f.hidden && keys.has(f.key)));
+  const fromWiki = () => {
+    props.onClose();
+    void navigate(`/import/wiki?type=${encodeURIComponent(typeKey)}&q=${encodeURIComponent(name.trim())}`);
+  };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && props.onClose();
@@ -71,6 +79,7 @@ export function NewCardDialog(props: { onClose: () => void }) {
         {error && <p className="field-error" role="alert">{error}</p>}
         <div className="dialog-actions">
           <button type="button" className="btn" onClick={props.onClose}>Cancel</button>
+          <button type="button" className="btn" data-testid="new-card-wiki" disabled={!canImport} onClick={fromWiki}>From Wikipedia…</button>
           <button type="submit" className="btn btn-primary" data-testid="new-card-submit">Create card</button>
         </div>
       </form>

@@ -19,6 +19,7 @@ import { TimelinePage } from './timeline/TimelinePage';
 import { SourcePage, SourcesPage } from './citations/SourcesPage';
 import { QuickSearch } from './search/QuickSearch';
 import { ComparePage } from './compare/ComparePage';
+import { WikiImportPage } from './wiki/WikiImportPage';
 import { ServicesProvider, type PlatformServices } from './services';
 import { useThemeSync } from './theme';
 
@@ -76,6 +77,7 @@ export function AppRoutes() {
         <Route path="timeline" element={<TimelinePage />} />
         <Route path="sources" element={<SourcesPage />} />
         <Route path="sources/:id" element={<SourcePage />} />
+        <Route path="import/wiki" element={<WikiImportPage />} />
       </Route>
     </Routes>
   );

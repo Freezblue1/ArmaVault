@@ -640,3 +640,16 @@ polyline.annot-draft { fill: none; }
 .item-usage { min-width: 5.5rem; text-align: right; }
 .color-select { width: auto; padding-block: 0.1rem; }
 .used-by { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Wikipedia import (Round C) */
+.wiki-search { display: grid; gap: 0.75rem; max-width: 46rem; padding: 0 2rem; }
+.wiki-search-row { display: flex; gap: 0.5rem; align-items: center; }
+.wiki-search-row .input { flex: 1; }
+.wiki-hits { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.25rem; }
+.wiki-hit { display: flex; align-items: center; gap: 0.625rem; width: 100%; text-align: left; padding: 0.375rem 0.5rem;
+  border: 1px solid transparent; border-radius: 6px; background: none; color: inherit; font: inherit; cursor: pointer; }
+.wiki-hit:hover:not(:disabled), .wiki-hit:focus-visible { border-color: var(--rule-soft); background: var(--plate-sunk); }
+.wiki-hit-title { font-weight: 600; }
+.wiki-hit-desc { color: var(--graphite); }
+.wiki-thumb { width: 40px; height: 40px; object-fit: cover; border-radius: 4px; flex: none; background: var(--plate-sunk); }
+.wiki-status { max-width: 46rem; padding: 0.75rem 2rem; }
