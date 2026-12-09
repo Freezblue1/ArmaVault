@@ -17,7 +17,9 @@ import { SettingsRepo } from './settings-repo';
 import { TypeEditRepo } from './type-edit-repo';
 import { ComparisonRepo } from './comparison-repo';
 import { NO_MEDIA, type MediaStore } from '../media/store';
-import type { WebFetcher } from '../web/fetcher';
+import { NO_WEB, type WebFetcher } from '../web/fetcher';
+import { WikiClient } from '../wiki/client';
+import { WikiImporter } from '../wiki/importer';
 
 export { CardRepo, fieldPathLabel, type ListCardsOptions, type RefLink } from './card-repo';
 export { CardTypeRepo } from './card-type-repo';
@@ -35,6 +37,7 @@ export { SourceRepo, SOURCE_KINDS, type Source, type SourceInput, type SourceKin
 export { mergeKeepingCites, collectCitations, type CitePath, type CitationEntry } from '../citations/cites';
 export { SettingsRepo, type ThemeChoice } from './settings-repo';
 export { TypeEditRepo, COMMON_SECTIONS } from './type-edit-repo';
+export { WikiImporter, type ImportPlan, type PlanRow, type Target, type PictureCandidate, type ChoiceInfo, type LinkInfo } from '../wiki/importer';
 export { ComparisonRepo, MAX_COMPARED, type Comparison } from './comparison-repo';
 export { TimelineRepo, TIMELINE_LIMIT, NOT_SET_KEY, type TimelineBar, type TimelineBand, type TimelineGroup, type TimelineGroupBy, type TimelineData } from './timeline-repo';
 
@@ -55,6 +58,7 @@ export interface Repositories {
   settings: SettingsRepo;
   comparisons: ComparisonRepo;
   typeEdit: TypeEditRepo;
+  wiki: WikiImporter;
 }
 
 export function createRepositories(db: SqlDriver, opts: { ids?: IdGen; clock?: Clock; media?: MediaStore; web?: WebFetcher } = {}): Repositories {
@@ -81,6 +85,7 @@ export function createRepositories(db: SqlDriver, opts: { ids?: IdGen; clock?: C
     settings: new SettingsRepo(db, clock),
     comparisons: new ComparisonRepo(db, ids, clock),
     typeEdit: new TypeEditRepo(db, ids, clock, cardTypes),
+    wiki: new WikiImporter(db, () => repos, new WikiClient(opts.web ?? NO_WEB), ids, clock),
   };
   return repos;
 }

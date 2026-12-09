@@ -87,6 +87,13 @@ export class ChoiceRepo {
     return rows.map(toItem);
   }
 
+  /** The live item whose label or an alias matches, ignoring case and accents. */
+  async find(listKey: string, label: string): Promise<ChoiceItem | null> {
+    const fold = foldText(label);
+    const items = await this.items(listKey);
+    return items.find((i) => foldText(i.label) === fold) ?? items.find((i) => i.aliases.some((a) => foldText(a) === fold)) ?? null;
+  }
+
   async allowsQuickAdd(listKey: string): Promise<boolean> {
     const [row] = await this.db.query<{ allow_quick_add: number }>(
       'SELECT allow_quick_add FROM choice_list WHERE key = ? AND deleted_at IS NULL', [listKey],
