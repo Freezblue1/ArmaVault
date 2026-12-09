@@ -8,8 +8,9 @@ import { defaultClock, defaultIdGen } from './ids';
 import { createRepositories, type Repositories } from './repo';
 import { runSnapshot } from './snapshot';
 import { INDEX_VERSION, INDEX_VERSION_SETTING, rebuildAll } from './search/index-store';
+import type { WebFetcher } from './web/fetcher';
 
-export type Platform = { db: SqlDriver; fs: FileSystem; libraryDir: string; media?: MediaStore };
+export type Platform = { db: SqlDriver; fs: FileSystem; libraryDir: string; media?: MediaStore; web?: WebFetcher };
 
 /**
  * Prepares the library folder, snapshots before any upgrade of an existing database, applies
@@ -31,7 +32,7 @@ export async function bootstrap(
     if (from > 0) await runSnapshot(db, fs, snapshotsDir, now, { force: `pre-migration-v${target}` });
   });
   await installBuiltins(db, defaultIdGen, defaultClock);
-  const repos = createRepositories(db, platform.media ? { media: platform.media } : {});
+  const repos = createRepositories(db, { ...(platform.media ? { media: platform.media } : {}), ...(platform.web ? { web: platform.web } : {}) });
   const [v] = await db.query<{ value: string }>('SELECT value FROM setting WHERE key = ?', [INDEX_VERSION_SETTING]);
   if (v?.value !== String(INDEX_VERSION)) {
     await rebuildAll(db, repos.cardTypes);

@@ -10,6 +10,11 @@ import { rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { NodeMediaStore } from '../../src/platform/node/node-media';
+import { FixtureWebFetcher } from '../../src/platform/node/fixture-web';
+import type { WebFetcher } from '../../src/core/web/fetcher';
+
+/** Saved Wikipedia/Wikidata/Commons responses (Round C); unknown URLs behave as offline. */
+export const WIKI_FIXTURES = join(process.cwd(), 'tests', 'fixtures', 'wiki');
 
 /** In-memory database with the schema and built-in types installed. */
 export async function makeTestDb(): Promise<SqlDriver> {
@@ -33,7 +38,7 @@ export function manualClock(start = '2026-01-01T00:00:00.000Z'): Clock & { advan
  * Test database plus repositories. Images go to a temp media folder, created only when an image
  * is first added; `cleanup` removes it.
  */
-export async function makeTestRepos(opts: { clock?: Clock } = {}): Promise<{
+export async function makeTestRepos(opts: { clock?: Clock; web?: WebFetcher } = {}): Promise<{
   db: SqlDriver; repos: Repositories; mediaDir: string; cleanup: () => void;
 }> {
   const db = await makeTestDb();
@@ -41,7 +46,7 @@ export async function makeTestRepos(opts: { clock?: Clock } = {}): Promise<{
   const media = new NodeMediaStore(mediaDir);
   return {
     db, mediaDir,
-    repos: createRepositories(db, { media, ...(opts.clock ? { clock: opts.clock } : {}) }),
+    repos: createRepositories(db, { media, web: opts.web ?? new FixtureWebFetcher(WIKI_FIXTURES), ...(opts.clock ? { clock: opts.clock } : {}) }),
     cleanup: () => rmSync(mediaDir, { recursive: true, force: true }),
   };
 }

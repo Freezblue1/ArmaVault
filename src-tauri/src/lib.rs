@@ -1,6 +1,7 @@
 mod db;
 mod fs;
 mod media;
+mod web;
 
 use std::sync::Mutex;
 use std::time::Duration;
@@ -47,6 +48,7 @@ pub fn run() {
             media::fs_write_bytes,
             media::export_path_override,
             media::media_open,
+            web::web_get,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Armory Codex");

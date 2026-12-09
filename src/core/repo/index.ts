@@ -17,6 +17,7 @@ import { SettingsRepo } from './settings-repo';
 import { TypeEditRepo } from './type-edit-repo';
 import { ComparisonRepo } from './comparison-repo';
 import { NO_MEDIA, type MediaStore } from '../media/store';
+import type { WebFetcher } from '../web/fetcher';
 
 export { CardRepo, fieldPathLabel, type ListCardsOptions, type RefLink } from './card-repo';
 export { CardTypeRepo } from './card-type-repo';
@@ -56,7 +57,7 @@ export interface Repositories {
   typeEdit: TypeEditRepo;
 }
 
-export function createRepositories(db: SqlDriver, opts: { ids?: IdGen; clock?: Clock; media?: MediaStore } = {}): Repositories {
+export function createRepositories(db: SqlDriver, opts: { ids?: IdGen; clock?: Clock; media?: MediaStore; web?: WebFetcher } = {}): Repositories {
   const ids = opts.ids ?? defaultIdGen;
   const clock = opts.clock ?? defaultClock;
   const media = new MediaRepo(db, opts.media ?? NO_MEDIA, ids, clock);
