@@ -59,7 +59,8 @@ export function Section(props: {
                     idBase={f.key}
                   />
                   {f.kind !== 'computed' && (
-                    <FieldCites cardId={card.id} at={{ field: f.key }} cites={card.data[f.key]?.cites} label={f.label} idBase={f.key} />
+                    <FieldCites cardId={card.id} at={{ field: f.key }} cites={card.data[f.key]?.cites} label={f.label} idBase={f.key}
+                      {...(card.data[f.key]?.imported ? { imported: card.data[f.key]!.imported } : {})} />
                   )}
                 </div>
               </div>

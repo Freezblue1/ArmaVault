@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { Link } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { citeKey, type CitePath } from '../../core/citations/cites';
-import type { Citation } from '../../core/domain/types';
+import type { Citation, FieldValue } from '../../core/domain/types';
 import type { SourceKind } from '../../core/repo';
 import { pendingSaves } from '../pending-saves';
 import { qk } from '../queries';
@@ -197,13 +197,25 @@ export function useSetCitations(cardId: string) {
   };
 }
 
+/** "W": this value is what Wikipedia or Wikidata said; it disappears when the owner edits it (Round C §9.1). */
+export function ImportedMark(props: { imported: NonNullable<FieldValue['imported']> }) {
+  const when = new Date(props.imported.at);
+  const date = Number.isNaN(when.getTime()) ? props.imported.at : when.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  return (
+    <span className="imported-mark" data-testid="imported-mark" title={`From ${props.imported.from === 'wikidata' ? 'Wikidata' : 'Wikipedia'}, ${date}`}>W</span>
+  );
+}
+
 /** Markers plus a "Cite" button for a field or a table cell. */
-export function FieldCites(props: { cardId: string; at: CitePath; cites: Citation[] | undefined; label: string; idBase: string }) {
+export function FieldCites(props: {
+  cardId: string; at: CitePath; cites: Citation[] | undefined; label: string; idBase: string; imported?: FieldValue['imported'];
+}) {
   const [open, setOpen] = useState(false);
   const start = useCiteStart(citeKey(props.at));
   const setCitations = useSetCitations(props.cardId);
   return (
     <span className="field-cites popover-anchor">
+      {props.imported && <ImportedMark imported={props.imported} />}
       <Markers cites={props.cites} start={start} />
       <button type="button" className="btn btn-quiet cite-button" data-testid={`cite-${props.idBase}`} aria-label={`Cite ${props.label}`}
         aria-expanded={open} onClick={() => setOpen((o) => !o)}>

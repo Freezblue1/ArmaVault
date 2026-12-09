@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 
-type Toast = { message: string; actionLabel: string; onAction: () => void | Promise<void> };
+/** `actionLabel` absent: a plain message. `actionTestId` defaults to the Undo button's id. */
+type Toast = { message: string; actionLabel?: string; onAction?: () => void | Promise<void>; actionTestId?: string };
 type ToastApi = { show: (t: Toast) => void };
 
 const ToastContext = createContext<ToastApi | null>(null);
@@ -26,17 +27,19 @@ export function ToastProvider(props: { children: ReactNode }) {
       {toast && (
         <div className="toast" role="status" data-testid="undo-toast">
           <span>{toast.message}</span>
-          <button
-            type="button"
-            className="btn"
-            data-testid="undo-delete"
-            onClick={() => {
-              setToast(null);
-              void toast.onAction();
-            }}
-          >
-            {toast.actionLabel}
-          </button>
+          {toast.actionLabel && (
+            <button
+              type="button"
+              className="btn"
+              data-testid={toast.actionTestId ?? 'undo-delete'}
+              onClick={() => {
+                setToast(null);
+                void toast.onAction?.();
+              }}
+            >
+              {toast.actionLabel}
+            </button>
+          )}
         </div>
       )}
     </ToastContext.Provider>

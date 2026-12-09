@@ -128,7 +128,7 @@ export function RowsField(p: FieldEditorProps) {
                           />
                           {col.kind !== 'computed' && i < saved.length && (
                             <FieldCites cardId={p.card.id} at={{ field: citeField, rowPath: `${rowPrefix}${row._id}`, column: col.key }}
-                              cites={cell?.cites} label={col.label} idBase={cellId} />
+                              cites={cell?.cites} label={col.label} idBase={cellId} {...(cell?.imported ? { imported: cell.imported } : {})} />
                           )}
                         </td>
                       );

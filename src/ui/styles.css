@@ -653,3 +653,20 @@ polyline.annot-draft { fill: none; }
 .wiki-hit-desc { color: var(--graphite); }
 .wiki-thumb { width: 40px; height: 40px; object-fit: cover; border-radius: 4px; flex: none; background: var(--plate-sunk); }
 .wiki-status { max-width: 46rem; padding: 0.75rem 2rem; }
+.imported-mark { display: inline-block; margin-right: 0.25rem; padding: 0 0.25rem; border: 1px solid var(--rule-soft); border-radius: 3px;
+  font-size: var(--step--1); font-weight: 600; color: var(--graphite); cursor: help; line-height: 1.3; }
+.review { padding: 0 2rem 2rem; max-width: 60rem; }
+.review-head { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; padding: 1.5rem 0 1rem; }
+.review-head h1 { flex: 1; margin: 0; font-size: var(--step-2); }
+.review-sub { color: var(--graphite); font-size: var(--step--1); }
+.review-section { margin: 1rem 0 0.25rem; font-size: var(--step-0); color: var(--graphite); text-transform: uppercase; letter-spacing: 0.04em; }
+.review-table { width: 100%; border-collapse: collapse; }
+.review-table td { padding: 0.375rem 0.5rem; border-top: 1px solid var(--rule-soft); vertical-align: top; }
+.review-table .review-current { color: var(--graphite); }
+.review-tag { color: var(--graphite); font-size: var(--step--1); white-space: nowrap; }
+.review-new { color: var(--olive-deep); font-size: var(--step--1); }
+.review-links { list-style: none; margin: 0; padding: 0; }
+.review-foot { margin-top: 1rem; display: grid; gap: 0.5rem; }
+.picture-strip { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 0.5rem; }
+.picture-option { display: grid; gap: 0.25rem; width: 9rem; font-size: var(--step--1); color: var(--graphite); }
+.picture-option .wiki-thumb { width: 9rem; height: 6rem; }

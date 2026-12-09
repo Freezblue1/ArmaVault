@@ -30,7 +30,7 @@ export type PlanRow = {
 };
 export type PictureCandidate = ImageInfo & { caption: string; tick: boolean };
 export type ImportPlan = {
-  target: Target; article: Article; entity: Entity | null;
+  target: Target; typeKey: string; article: Article; entity: Entity | null;
   rows: PlanRow[]; same: number; also: AlsoLine[]; pictures: PictureCandidate[];
   existingCardId: string | null;
   name: string;
@@ -147,7 +147,7 @@ export class WikiImporter {
     const existing = (await this.cardsCiting(article.url)).filter((id) => id !== card?.id);
     const gallery = card ? await repos.media.forCard(card.id) : [];
     return {
-      target, article, entity, rows, same, also,
+      target, typeKey: type.key, article, entity, rows, same, also,
       pictures: await this.pictures(article, entity, gallery.length === 0),
       existingCardId: existing[0] ?? null,
       name: article.title,
