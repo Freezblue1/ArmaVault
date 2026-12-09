@@ -258,6 +258,16 @@ function readEntry(raw: string): Read {
   return { value, unit: null, note, links, ...(count !== undefined ? { count } : {}) };
 }
 
+/** Each list entry of a parameter, still with its markup (links, templates). */
+export function rawEntries(param: string): string[] {
+  return entries(param);
+}
+
+/** The plain text of each list entry of a parameter. */
+export function entryTexts(param: string): string[] {
+  return entries(param).map(stripMarkup).filter(Boolean);
+}
+
 /** One Read per list entry of a spec-box parameter. */
 export function readEntries(param: string): Read[] {
   return entries(param).map(readEntry);
