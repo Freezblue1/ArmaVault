@@ -1,6 +1,6 @@
 [package]
 name = "armory-codex"
-version = "0.1.0"
+version = "0.6.0"
 description = "Armory Codex — a personal knowledge base for tanks and military aircraft"
 edition = "2021"
 
