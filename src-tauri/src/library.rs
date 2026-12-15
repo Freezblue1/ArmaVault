@@ -100,6 +100,25 @@ pub fn norm(p: &Path) -> String {
     s.trim_end_matches('\\').to_string()
 }
 
+/// Whether `inner` is `outer` itself or a folder or file inside it.
+pub fn is_within(inner: &Path, outer: &Path) -> bool {
+    let (i, o) = (norm(inner), norm(outer));
+    i == o || i.starts_with(&format!("{o}\\"))
+}
+
+/// A move target may neither sit inside the library in use nor hold it.
+pub fn move_target_ok(current: &Path, dest: &Path) -> Result<(), String> {
+    if is_within(dest, current) || is_within(current, dest) {
+        return Err("Pick a folder outside the library in use.".into());
+    }
+    Ok(())
+}
+
+/// Whether `p` is one of the old library folders the app moved or restored away from.
+pub fn is_previous(config: &LibraryConfig, p: &Path) -> bool {
+    config.previous.iter().any(|x| norm(Path::new(x)) == norm(p))
+}
+
 /// Paths picked in a dialog this session. A picked folder covers itself and the files directly in it.
 #[derive(Default)]
 pub struct Grants(Mutex<Vec<(String, bool)>>);
@@ -171,8 +190,11 @@ pub fn dir_bytes(dir: &Path) -> u64 {
 
 /// Deletes an old library folder the app moved or restored away from; never the current library.
 pub fn delete_previous(config: &mut LibraryConfig, current: &Path, path: &Path) -> Result<(), String> {
-    if norm(path) == norm(current) {
-        return Err("That's the library in use.".into());
+    if is_within(current, path) {
+        return Err("That folder holds the library in use.".into());
+    }
+    if config.backup.folder.as_deref().is_some_and(|f| is_within(Path::new(f), path)) {
+        return Err("That folder holds your automatic backups.".into());
     }
     if !config.previous.iter().any(|p| norm(Path::new(p)) == norm(path)) {
         return Err("That folder isn't one of your old library folders.".into());
@@ -363,7 +385,10 @@ pub fn library_info(app: tauri::AppHandle) -> Result<LibraryInfo, String> {
 #[tauri::command(async)]
 pub fn library_switch(app: tauri::AppHandle, path: String) -> Result<(), String> {
     let new_dir = PathBuf::from(&path);
-    app.state::<Grants>().check(&new_dir)?;
+    // A picked or unpacked folder, or going back to an old library (from the startup error screen).
+    if !app.state::<Grants>().is_granted(&new_dir) && !is_previous(&read_config(&app_data_dir(&app)?), &new_dir) {
+        return Err(NOT_PICKED.into());
+    }
     if !has_library(&new_dir) {
         return Err("That folder doesn't hold an Armory Codex library.".into());
     }
@@ -481,6 +506,45 @@ mod tests {
         delete_previous(&mut c, &current, &old).unwrap();
         assert!(!old.exists());
         assert_eq!(c.previous.len(), 2);
+    }
+
+    #[test]
+    fn never_deletes_a_folder_holding_the_library_in_use_or_the_backups() {
+        let dir = tempfile::tempdir().unwrap();
+        let old = dir.path().join("Armory");
+        let current = old.join("New folder");
+        std::fs::create_dir_all(current.join("media")).unwrap();
+        std::fs::write(old.join("armory.db"), b"x").unwrap();
+        std::fs::write(current.join("armory.db"), b"x").unwrap();
+        let mut c = LibraryConfig { previous: vec![old.to_string_lossy().into()], ..Default::default() };
+        assert!(delete_previous(&mut c, &current, &old).is_err());
+        assert!(current.join("media").is_dir());
+
+        let elsewhere = dir.path().join("Elsewhere");
+        let lib = dir.path().join("Other");
+        std::fs::create_dir_all(elsewhere.join("Backups")).unwrap();
+        std::fs::write(elsewhere.join("armory.db"), b"x").unwrap();
+        let mut c = LibraryConfig { previous: vec![elsewhere.to_string_lossy().into()], ..Default::default() };
+        c.backup.folder = Some(elsewhere.join("Backups").to_string_lossy().into());
+        assert!(delete_previous(&mut c, &lib, &elsewhere).is_err());
+        assert!(elsewhere.join("Backups").is_dir());
+    }
+
+    #[test]
+    fn a_move_target_may_not_hold_or_sit_in_the_library() {
+        let lib = Path::new(r"D:\Armory");
+        assert!(move_target_ok(lib, Path::new(r"D:\Armory\New folder")).is_err());
+        assert!(move_target_ok(lib, Path::new(r"d:/armory")).is_err());
+        assert!(move_target_ok(Path::new(r"D:\Armory\lib"), Path::new(r"D:\Armory")).is_err());
+        assert!(move_target_ok(lib, Path::new(r"D:\Armory Codex")).is_ok());
+        assert!(move_target_ok(lib, Path::new(r"E:\Мои\Armory")).is_ok());
+    }
+
+    #[test]
+    fn switching_back_is_allowed_only_to_a_listed_old_folder() {
+        let c = LibraryConfig { previous: vec![r"C:\Users\Miche\AppData\Roaming\x\library".into()], ..Default::default() };
+        assert!(is_previous(&c, Path::new(r"c:/users/miche/appdata/roaming/x/library")));
+        assert!(!is_previous(&c, Path::new(r"C:\Users\Miche\AppData\Roaming\x")));
     }
 
     #[test]

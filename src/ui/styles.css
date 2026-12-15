@@ -689,5 +689,6 @@ polyline.annot-draft { fill: none; }
 .job-overlay { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; background: var(--scrim); }
 .job-box { min-width: 22rem; padding: 1rem 1.25rem; background: var(--plate); border: 1px solid var(--graphite); border-radius: 3px; box-shadow: var(--shadow-float); display: grid; gap: 0.5rem; }
 .job-box progress { width: 100%; }
+.job-inline .job-box { box-shadow: none; max-width: 32rem; margin: 0.5rem 0; }
 .previous-list { list-style: none; padding: 0; margin: 0.25rem 0; }
 .previous-list li { padding: 0.25rem 0; }

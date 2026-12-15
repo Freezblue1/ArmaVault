@@ -46,6 +46,8 @@ export class TauriLibraryHost implements LibraryHost {
     return this.job(onProgress, (job) => invoke<{ dir: string; missing: number }>('backup_extract', { path, day, job }));
   }
 
+  discardRestore(dir: string) { return invoke<void>('restore_discard', { dir }); }
+
   copyLibrary(dest: string, dbCopy: string, mediaFiles: string[], onProgress: Progress) {
     return this.job(onProgress, (job) => invoke<void>('library_copy', { dest, dbCopy, mediaFiles, job }));
   }

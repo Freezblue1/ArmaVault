@@ -31,7 +31,7 @@ const EVERY: [BackupEvery, string][] = [['day', 'Daily'], ['week', 'Weekly'], ['
 const KEEP = [2, 4, 8, 12];
 const SYNC_WARNING = 'Cloud sync can corrupt a library while the app is writing to it. Keep the library on this PC and send automatic backups to this folder instead.';
 
-type Job = { label: string; done: number; total: number; cancellable: boolean };
+type Job = { label: string; done: number; total: number; cancel: () => void; blocking: boolean };
 
 /** Shows a failed automatic backup or a missing moved library once at start (per failure). */
 export function StartupNotices() {
@@ -89,16 +89,17 @@ export function LibrarySection() {
 
   const refresh = () => client.invalidateQueries({ queryKey: libraryKeys.all });
   const setConfig = (c: LibraryConfig) => client.setQueryData([...libraryKeys.all, 'config'], c);
-  const progress = (label: string, cancellable: boolean) => {
-    setJob({ label, done: 0, total: 0, cancellable });
-    return (d: number, t: number) => setJob({ label, done: d, total: t, cancellable });
+  /** Backups run beside the app; restore and move block it, since they end in a restart. */
+  const progress = (label: string, cancel: () => void, blocking: boolean) => {
+    setJob({ label, done: 0, total: 0, cancel, blocking });
+    return (d: number, t: number) => setJob({ label, done: d, total: t, cancel, blocking });
   };
 
   const backupNow = async () => {
     setDone(null);
     setNote(null);
     try {
-      const r = await repos.backup.backupNow(progress('Backing up', true));
+      const r = await repos.backup.backupNow(progress('Backing up', () => repos.backup.cancel(), false));
       if (r) {
         const { manifest: m } = r;
         setDone({
@@ -136,7 +137,7 @@ export function LibrarySection() {
     if (!restore) return;
     await pendingSaves.flush();
     try {
-      const r = await repos.libraryOps.restore(restore.path, progress('Restoring', true), { acceptMissing: restore.missing !== undefined });
+      const r = await repos.libraryOps.restore(restore.path, progress('Restoring', () => repos.libraryOps.cancel(), true), { acceptMissing: restore.missing !== undefined });
       if (r === 'switched') setNote('Restarting with the restored library…');
       else setRestore({ ...restore, missing: r.missing });
     } catch (e) {
@@ -157,7 +158,7 @@ export function LibrarySection() {
     setMoveTo(null);
     await pendingSaves.flush();
     try {
-      await repos.libraryOps.moveLibrary(dest, progress('Moving the library', true));
+      await repos.libraryOps.moveLibrary(dest, progress('Moving the library', () => repos.libraryOps.cancel(), true));
       setNote('Restarting with the moved library…');
     } catch (e) {
       setNote(message(e) === 'Cancelled' ? 'Move cancelled. Your library stays where it is.' : message(e));
@@ -221,15 +222,18 @@ export function LibrarySection() {
         <button type="button" className="btn btn-primary" data-testid="backup-now" disabled={job !== null} onClick={() => void backupNow()}>Back up now…</button>
         <button type="button" className="btn" data-testid="restore-backup" disabled={job !== null} onClick={() => void startRestore()}>Restore from a backup…</button>
       </div>
-      {job && (
-        <div className="job-overlay" role="dialog" aria-label={job.label}>
+      {job && (() => {
+        const box = (
           <div className="job-box">
             <p data-testid="backup-progress">{job.label}…{job.total ? ` ${job.done} of ${job.total} files` : ''}</p>
             <progress max={job.total || 1} value={job.done} />
-            {job.cancellable && <button type="button" className="btn" data-testid="backup-cancel" onClick={() => host.cancel()}>Cancel</button>}
+            <button type="button" className="btn" data-testid="backup-cancel" onClick={job.cancel}>Cancel</button>
           </div>
-        </div>
-      )}
+        );
+        return job.blocking
+          ? <div className="job-overlay" role="dialog" aria-label={job.label}>{box}</div>
+          : <div className="job-inline" role="status" aria-label={job.label}>{box}</div>;
+      })()}
       {done && (
         <p className="cap-notice" role="status" data-testid="backup-done">
           {done.text}{' '}
@@ -247,7 +251,7 @@ export function LibrarySection() {
                   + `Your current library (${plural(restore.check.current.cards, 'card')}) will be kept in its folder; the app will switch to the restored library and restart.`}
             </p>
             <div className="dialog-actions">
-              <button type="button" className="btn" onClick={() => setRestore(null)}>Cancel</button>
+              <button type="button" className="btn" onClick={() => { void repos.libraryOps.discardRestore(restore.path); setRestore(null); }}>Cancel</button>
               <button type="button" className="btn btn-primary" data-testid="restore-confirm" onClick={() => void confirmRestore()}>
                 {restore.missing !== undefined ? 'Restore anyway' : 'Restore'}
               </button>

@@ -70,6 +70,7 @@ export class FakeLibraryHost implements LibraryHost {
     await this.during?.();
     onProgress(1, 1);
   }
+  async discardRestore(dir: string) { this.rec('discardRestore', dir); }
   async checkLibrary(dir: string) { this.rec('checkLibrary', dir); return this.checkResult; }
   async switchLibrary(dir: string) { this.rec('switchLibrary', dir); }
   async previous() { this.rec('previous'); return this.previousResult; }

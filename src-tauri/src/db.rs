@@ -121,7 +121,8 @@ pub fn db_exec(state: tauri::State<'_, DbState>, sql: String) -> Result<(), Stri
 }
 
 #[tauri::command(async)]
-pub fn db_backup(state: tauri::State<'_, DbState>, dest: String) -> Result<(), String> {
+pub fn db_backup(app: tauri::AppHandle, state: tauri::State<'_, DbState>, dest: String) -> Result<(), String> {
+    crate::backup::may_copy_db(&app, std::path::Path::new(&dest))?;
     with_conn(&state, |c| backup_to(c, &dest))
 }
 

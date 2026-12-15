@@ -54,6 +54,19 @@ describe('Settings → Library & backup', () => {
     expect(await screen.findByText('Backup cancelled.')).toBeInTheDocument();
   });
 
+  it('keeps the rest of the app usable while backing up', async () => {
+    const { host, repos } = await setup();
+    let release!: () => void;
+    host.during = () => new Promise<void>((r) => (release = r));
+    const { user } = await renderApp('/settings', repos);
+    await user.click(await screen.findByTestId('backup-now'));
+    expect(await screen.findByTestId('backup-progress')).toHaveTextContent('Backing up…');
+    expect(screen.queryByRole('dialog', { name: 'Backing up' })).toBeNull();
+    expect(document.querySelector('.job-overlay')).toBeNull();
+    release();
+    expect(await screen.findByTestId('backup-done')).toBeInTheDocument();
+  });
+
   it('turns automatic backups on only once a folder is picked, and saves the schedule', async () => {
     const { host, repos } = await setup();
     const { user } = await renderApp('/settings', repos);
@@ -104,6 +117,21 @@ describe('Settings → Library & backup', () => {
     );
     await user.click(screen.getByTestId('restore-confirm'));
     await waitFor(() => expect(host.called('switchLibrary')).toHaveLength(1));
+  });
+
+  it('removes the unpacked backup when the owner cancels at missing pictures', async () => {
+    const { host, repos } = await setup();
+    host.picks.open = 'C:/b.zip';
+    host.backups.set('C:/b.zip', { format: 1, app: '0.6.0', schema: MAX, createdAt: '2026-12-14T09:00:00.000Z', cards: 2, pictures: 4, sources: 0, mediaBytes: 9 });
+    host.extractResult = { dir: 'C:/lib/library-restored-2026-12-15', missing: 3 };
+    host.checkResult = { ok: true, schema: MAX };
+    const { user } = await renderApp('/settings', repos);
+    await user.click(await screen.findByTestId('restore-backup'));
+    await user.click(await screen.findByTestId('restore-confirm'));
+    expect(await screen.findByTestId('restore-summary')).toHaveTextContent('3 pictures are missing');
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(host.called('discardRestore').map((c) => c.args[0])).toEqual(['C:/lib/library-restored-2026-12-15']));
+    expect(host.called('switchLibrary')).toHaveLength(0);
   });
 
   it('refuses a backup from a newer version', async () => {

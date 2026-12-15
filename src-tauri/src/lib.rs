@@ -21,6 +21,7 @@ pub fn run() {
         .manage(db::DbState(Mutex::new(None)))
         .manage(library::Grants::default())
         .manage(backup::Jobs::default())
+        .manage(backup::Extracted::default())
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
                 // Let the page flush unsaved edits; it destroys the window when done.
@@ -68,6 +69,7 @@ pub fn run() {
             backup::backup_inspect,
             backup::backup_extract,
             backup::library_copy,
+            backup::restore_discard,
             backup::library_check,
             backup::folder_list,
             backup::folder_remove,

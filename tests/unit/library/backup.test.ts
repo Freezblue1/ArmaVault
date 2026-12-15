@@ -187,6 +187,39 @@ describe('BackupService', () => {
     expect(await repos.backup.lastBackup()).not.toBeNull();
   });
 
+  it('skips automatic backups while the moved library is missing, so real backups aren’t rotated away', async () => {
+    const folder = 'D:/Backups';
+    host.cfg.backup = { folder, every: 'day', keep: 2 };
+    host.folders.set(folder, new Map([['Armory Codex auto-backup 2026-11-20.zip', 1], ['Armory Codex auto-backup 2026-11-27.zip', 1]]));
+    host.infoResult = { ...host.infoResult, movedMissing: true };
+    expect(await repos.backup.runAutoBackup(new Date(2026, 11, 15, 9))).toBe('skipped');
+    expect(host.called('writeBackup')).toHaveLength(0);
+    expect(host.called('removeInFolder')).toHaveLength(0);
+  });
+
+  it('Cancel on a backup still waiting behind the automatic one cancels only that backup', async () => {
+    const folder = 'D:/Backups';
+    host.cfg.backup = { folder, every: 'day', keep: 4 };
+    host.folders.set(folder, new Map());
+    host.folders.set('C:/out', new Map());
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    host.during = () => gate;
+    const realBackup = db.backup.bind(db);
+    db.backup = async () => undefined;
+    const auto = repos.backup.runAutoBackup(new Date(2026, 11, 15, 9));
+    await new Promise((r) => setTimeout(r, 10));
+    const manual = repos.backup.backupNow(() => undefined);
+    await new Promise((r) => setTimeout(r, 10));
+    repos.backup.cancel();
+    expect(host.cancelled).toBe(false);
+    release();
+    expect(await auto).toBe('done');
+    await expect(manual).rejects.toThrow('Cancelled');
+    expect(host.called('writeBackup')).toHaveLength(1);
+    db.backup = realBackup;
+  });
+
   it('records a missing folder', async () => {
     host.cfg.backup = { folder: 'D:\\Backups', every: 'week', keep: 4 };
     expect(await repos.backup.runAutoBackup(new Date(2026, 11, 15, 9))).toBe('failed');

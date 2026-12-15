@@ -94,6 +94,7 @@ export async function makeManifest(db: SqlDriver, app: string, now: Date): Promi
   };
 }
 
+const CANCELLED = 'Cancelled';
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** Manual and automatic backups (Round D design §5). Both hold the maintenance lock while they run. */
@@ -105,6 +106,9 @@ export class BackupService {
     private readonly settings: SettingsRepo,
     private readonly clock: Clock,
   ) {}
+
+  private manual: 'idle' | 'waiting' | 'running' = 'idle';
+  private cancelWaiting = false;
 
   get available(): boolean {
     return this.host !== null;
@@ -131,11 +135,28 @@ export class BackupService {
     const host = this.need();
     const dest = await host.pickSave(backupName('manual', localDay(new Date(this.clock())), []), 'zip');
     if (!dest) return null;
-    return this.lock.run(async () => {
-      const r = await this.write(dest, onProgress);
-      await this.settings.setLastBackup(this.clock());
-      return { path: dest, ...r };
-    });
+    this.manual = 'waiting';
+    this.cancelWaiting = false;
+    try {
+      return await this.lock.run(async () => {
+        if (this.cancelWaiting) throw new Error(CANCELLED);
+        this.manual = 'running';
+        const r = await this.write(dest, onProgress);
+        await this.settings.setLastBackup(this.clock());
+        return { path: dest, ...r };
+      });
+    } finally {
+      this.manual = 'idle';
+    }
+  }
+
+  /**
+   * Cancels "Back up now": while it waits for another job (an automatic backup, a move) it simply
+   * won't start; once it's writing, its own job is stopped. Other jobs are never cancelled.
+   */
+  cancel(): void {
+    if (this.manual === 'waiting') this.cancelWaiting = true;
+    else if (this.manual === 'running') this.host?.cancel();
   }
 
   /** At start: writes an automatic backup when one is due. Failures are recorded, never thrown. */
@@ -144,6 +165,8 @@ export class BackupService {
     const host = this.host;
     const { backup } = await host.config();
     if (!backup.folder) return 'skipped';
+    // A stand-in library (the moved one is missing) must not rotate the real backups away.
+    if ((await host.info()).movedMissing) return 'skipped';
     const folder = backup.folder;
     const at = this.clock();
     let names: string[];

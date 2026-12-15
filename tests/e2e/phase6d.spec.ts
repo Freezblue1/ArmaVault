@@ -39,7 +39,9 @@ async function settings(page: Page) {
 
 async function cardCount(page: Page) {
   await page.getByTestId('nav-library').click();
-  return (await page.getByTestId('result-count').textContent()) ?? '';
+  const count = page.getByTestId('result-count');
+  await expect(count).toHaveText(/\d+ cards?/, { timeout: 30_000 }); // filled in once the list has loaded
+  return (await count.textContent()) ?? '';
 }
 
 test('backs up, uses the Trash, restores, backs up automatically and moves the library', async () => {

@@ -9,6 +9,8 @@ import { bootstrap } from './core/bootstrap';
 import { createTauriPlatform } from './platform/tauri/platform';
 import { installCloseGuard } from './platform/tauri/close-guard';
 import { createTauriServices } from './platform/tauri/services';
+import { TauriLibraryHost } from './platform/tauri/tauri-library-host';
+import { StartupError } from './ui/StartupError';
 
 const root = createRoot(document.getElementById('root')!);
 
@@ -27,13 +29,7 @@ async function start() {
     );
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    root.render(
-      <div className="startup-error" role="alert">
-        <h1>Armory Codex could not open your library</h1>
-        <p>{message}</p>
-        <p>Your data has not been changed. Close the app and try again; if this keeps happening, the daily copies in the library’s snapshots folder hold your recent data.</p>
-      </div>,
-    );
+    root.render(<StartupError message={message} host={new TauriLibraryHost()} />);
   }
 }
 

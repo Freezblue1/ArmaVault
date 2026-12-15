@@ -36,6 +36,20 @@ const pngFiles = (): string[] => {
 const n = async (sql: string, args: string[] = []) => (await db.query<{ n: number }>(`SELECT COUNT(*) AS n FROM ${sql}`, args))[0]!.n;
 
 describe('TrashRepo.purge', () => {
+  it('leaves alone an item that is no longer in the Trash (a stale row after Undo)', async () => {
+    const a = await tank('Tiger II');
+    const p = await tank('Panther');
+    const pic = await repos.media.add(p.id, { bytes: pngBytes(40, 20, { seed: 9 }), nameHint: 'p.png' });
+    const src = await repos.sources.create({ kind: 'book', title: 'Jentz' });
+    await repos.cards.softDelete(a.id);
+    await repos.cards.restore(a.id);
+    await repos.trash.purge([{ kind: 'card', id: a.id }, { kind: 'picture', id: pic.id }, { kind: 'source', id: src.id }]);
+    expect(await n('card WHERE id = ?', [a.id])).toBe(1);
+    expect(await n('card_media WHERE id = ?', [pic.id])).toBe(1);
+    expect(await n('source WHERE id = ?', [src.id])).toBe(1);
+    expect(pngFiles().length).toBeGreaterThan(0);
+  });
+
   it('deletes a card forever with everything hanging off it', async () => {
     const a = await tank('Tiger II');
     const b = await tank('Tiger I');

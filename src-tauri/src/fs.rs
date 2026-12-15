@@ -47,7 +47,15 @@ pub fn fs_list_dir(path: String) -> Result<Vec<String>, String> {
 }
 
 #[tauri::command(async)]
-pub fn fs_remove(path: String) -> Result<(), String> {
+pub fn fs_remove(app: tauri::AppHandle, path: String) -> Result<(), String> {
+    // Only files inside the library (old snapshots); never anything else on the PC.
+    let p = PathBuf::from(&path);
+    let inside = !p.components().any(|c| matches!(c, std::path::Component::ParentDir))
+        && crate::library::is_within(&p, &resolve_library_dir(&app)?)
+        && crate::library::norm(&p) != crate::library::norm(&resolve_library_dir(&app)?);
+    if !inside {
+        return Err("Not a file in the library".into());
+    }
     remove_file(&path)
 }
 

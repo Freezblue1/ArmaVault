@@ -2,7 +2,7 @@
 //! library before switching to it (Round D design §5, §7). Long jobs report `job-progress` events
 //! and stop when `job_cancel` is called.
 
-use crate::library::{debug_env, norm, read_config, app_data_dir, has_library, Grants};
+use crate::library::{debug_env, norm, read_config, app_data_dir, has_library, move_target_ok, Grants};
 use crate::media::is_media_path;
 use rusqlite::{Connection, OpenFlags};
 use serde::Serialize;
@@ -18,6 +18,7 @@ use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
 pub const NOT_A_BACKUP: &str = "Not an Armory Codex backup";
 const CANCELLED: &str = "Cancelled";
+const DAMAGED: &str = "This backup is damaged and can’t be restored.";
 
 #[derive(Default)]
 pub struct Jobs(Mutex<HashMap<String, Arc<AtomicBool>>>);
@@ -151,8 +152,8 @@ pub fn extract_zip(path: &Path, dir: &Path, cancel: &AtomicBool, progress: &mut 
         }
         progress(i as u64 + 1, total);
     }
-    if !has_library(dir) {
-        return Err("This backup is damaged and can’t be restored.".into());
+    if !has_library(dir) || !check_library(dir).ok {
+        return Err(DAMAGED.into());
     }
     missing_pictures(dir)
 }
@@ -185,15 +186,22 @@ pub fn copy_library(
     cancel: &AtomicBool,
     progress: &mut dyn FnMut(u64, u64),
 ) -> Result<(), String> {
-    let result = (|| -> Result<(), String> {
-        let others = std::fs::read_dir(dest)
-            .map_err(|e| e.to_string())?
-            .flatten()
-            .filter(|e| norm(&e.path()) != norm(db_copy))
-            .count();
-        if others > 0 {
+    let others = std::fs::read_dir(dest)
+        .map_err(|e| e.to_string())
+        .map(|rd| rd.flatten().filter(|e| norm(&e.path()) != norm(db_copy)).count());
+    match others {
+        Ok(0) => {}
+        Ok(_) => {
+            let _ = std::fs::remove_file(db_copy);
             return Err("Pick an empty folder for the library.".into());
         }
+        Err(e) => {
+            let _ = std::fs::remove_file(db_copy);
+            return Err(e);
+        }
+    }
+    // From here on everything in `dest` is ours: on failure it all goes, the picked folder stays.
+    let result = (|| -> Result<(), String> {
         let total = files.len() as u64;
         for (i, rel) in files.iter().enumerate() {
             if cancel.load(Ordering::Relaxed) {
@@ -203,18 +211,34 @@ pub fn copy_library(
                 continue;
             }
             let from = media_dir.join(rel);
-            if from.is_file() {
+            if let Some(meta) = std::fs::metadata(&from).ok().filter(|m| m.is_file()) {
                 let to = dest.join("media").join(rel);
                 std::fs::create_dir_all(to.parent().unwrap()).map_err(|e| e.to_string())?;
-                std::fs::copy(&from, &to).map_err(|e| e.to_string())?;
+                let copied = std::fs::copy(&from, &to).map_err(|e| e.to_string())?;
+                if copied != meta.len() || std::fs::metadata(&to).map(|m| m.len()).ok() != Some(meta.len()) {
+                    return Err(format!("{rel} wasn’t copied whole"));
+                }
             }
             progress(i as u64 + 1, total);
         }
         std::fs::create_dir_all(dest.join("media")).map_err(|e| e.to_string())?;
-        std::fs::rename(db_copy, dest.join("armory.db")).map_err(|e| e.to_string())
+        std::fs::rename(db_copy, dest.join("armory.db")).map_err(|e| e.to_string())?;
+        let check = check_library(dest);
+        if !check.ok {
+            return Err(format!(
+                "The copy in {} didn’t check out ({}). Your library stays where it is.",
+                dest.display(),
+                check.error.unwrap_or_default()
+            ));
+        }
+        Ok(())
     })();
     if result.is_err() {
         let _ = std::fs::remove_file(db_copy);
+        let _ = std::fs::remove_dir_all(dest.join("media"));
+        for f in ["armory.db", "armory.db-wal", "armory.db-shm", "armory.db-journal"] {
+            let _ = std::fs::remove_file(dest.join(f));
+        }
     }
     result
 }
@@ -244,6 +268,47 @@ pub fn check_library(dir: &Path) -> Check {
         (Ok(i), Ok(s)) if i == "ok" => Check { ok: true, schema: s, error: None },
         (Err(e), _) | (_, Err(e)) => bad(e.to_string()),
         (Ok(i), Ok(_)) => bad(i),
+    }
+}
+
+/// A `YYYY-MM-DD` day, as the page passes for a restore folder's name.
+pub fn valid_day(day: &str) -> bool {
+    day.len() == 10 && day.bytes().enumerate().all(|(i, b)| if i == 4 || i == 7 { b == b'-' } else { b.is_ascii_digit() })
+}
+
+/// The database copy of a backup is `<zip>.db.partial`, beside the zip.
+pub fn db_copy_of_backup(dest: &Path, db_copy: &Path) -> bool {
+    norm(db_copy) == format!("{}.db.partial", norm(dest))
+}
+
+/// The database copy of a move is `<folder>\armory.db.partial`.
+pub fn db_copy_of_move(dest: &Path, db_copy: &Path) -> bool {
+    norm(db_copy) == norm(&dest.join("armory.db.partial"))
+}
+
+/// Where the page asks for a copy of the database to go.
+#[derive(Debug, PartialEq)]
+pub enum DbCopy {
+    Snapshot,
+    Backup(PathBuf),
+    Move(PathBuf),
+    Other,
+}
+
+pub fn db_copy_target(library: &Path, dest: &Path) -> DbCopy {
+    if dest.components().any(|c| matches!(c, std::path::Component::ParentDir)) {
+        return DbCopy::Other;
+    }
+    let (Some(parent), Some(name)) = (dest.parent(), dest.file_name()) else { return DbCopy::Other };
+    let name = name.to_string_lossy();
+    if norm(parent) == norm(&library.join("snapshots")) {
+        DbCopy::Snapshot
+    } else if name == "armory.db.partial" {
+        DbCopy::Move(parent.to_path_buf())
+    } else if let Some(zip) = name.strip_suffix(".db.partial").filter(|z| z.to_lowercase().ends_with(".zip")) {
+        DbCopy::Backup(parent.join(zip))
+    } else {
+        DbCopy::Other
     }
 }
 
@@ -318,10 +383,11 @@ pub async fn backup_write(
 ) -> Result<serde_json::Value, String> {
     let dest = PathBuf::from(dest);
     let db_copy = PathBuf::from(db_copy);
-    if let Err(e) = may_write_backup(&app, &dest) {
-        let _ = std::fs::remove_file(&db_copy);
-        return Err(e);
+    // Nothing the page names is deleted unless it is this backup's own database copy.
+    if !db_copy_of_backup(&dest, &db_copy) {
+        return Err("Not this backup's database copy".into());
     }
+    may_write_backup(&app, &dest)?;
     let media = media_dir(&app)?;
     let missing = run_job(app, job, move |cancel, progress| {
         write_zip(&dest, &db_copy, &manifest_json, &media, &media_files, cancel, progress)
@@ -339,6 +405,9 @@ pub async fn backup_inspect(app: tauri::AppHandle, path: String) -> Result<Optio
 #[tauri::command]
 pub async fn backup_extract(app: tauri::AppHandle, path: String, day: String, job: String) -> Result<serde_json::Value, String> {
     app.state::<Grants>().check(Path::new(&path))?;
+    if !valid_day(&day) {
+        return Err("Not a day".into());
+    }
     let library = crate::fs::resolve_library_dir(&app)?;
     let parent = library.parent().ok_or("The library folder has no parent folder")?.to_path_buf();
     let dir = restore_dir(&parent, &day);
@@ -347,6 +416,7 @@ pub async fn backup_extract(app: tauri::AppHandle, path: String, day: String, jo
     match result {
         Ok(missing) => {
             app.state::<Grants>().grant_folder(&dir);
+            app.state::<Extracted>().0.lock().unwrap().push(norm(&dir));
             Ok(serde_json::json!({ "dir": dir.to_string_lossy(), "missing": missing }))
         }
         Err(e) => {
@@ -360,12 +430,52 @@ pub async fn backup_extract(app: tauri::AppHandle, path: String, day: String, jo
 pub async fn library_copy(app: tauri::AppHandle, dest: String, db_copy: String, media_files: Vec<String>, job: String) -> Result<(), String> {
     let dest = PathBuf::from(dest);
     let db_copy = PathBuf::from(db_copy);
-    if let Err(e) = app.state::<Grants>().check(&dest) {
-        let _ = std::fs::remove_file(&db_copy);
-        return Err(e);
+    if !db_copy_of_move(&dest, &db_copy) {
+        return Err("Not this move's database copy".into());
     }
+    app.state::<Grants>().check(&dest)?;
+    move_target_ok(&crate::fs::resolve_library_dir(&app)?, &dest)?;
     let media = media_dir(&app)?;
     run_job(app, job, move |cancel, progress| copy_library(&dest, &db_copy, &media, &media_files, cancel, progress)).await
+}
+
+/// Folders `backup_extract` made this session: the only ones `restore_discard` may remove.
+#[derive(Default)]
+pub struct Extracted(pub Mutex<Vec<String>>);
+
+/// Removes a folder a backup was unpacked into, when the owner didn't go ahead with it.
+#[tauri::command]
+pub async fn restore_discard(app: tauri::AppHandle, dir: String) -> Result<(), String> {
+    let dir = PathBuf::from(dir);
+    let key = norm(&dir);
+    {
+        let state = app.state::<Extracted>();
+        let mut made = state.0.lock().unwrap();
+        if !made.contains(&key) {
+            return Err("Not a folder this app unpacked".into());
+        }
+        made.retain(|d| *d != key);
+    }
+    if norm(&crate::fs::resolve_library_dir(&app)?) == key {
+        return Err("That's the library in use.".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || std::fs::remove_dir_all(&dir).map_err(|e| e.to_string()))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// May the page have a copy of the database written to `dest`? Snapshots, a backup's or a move's copy.
+pub fn may_copy_db(app: &tauri::AppHandle, dest: &Path) -> Result<(), String> {
+    let library = crate::fs::resolve_library_dir(app)?;
+    match db_copy_target(&library, dest) {
+        DbCopy::Snapshot => Ok(()),
+        DbCopy::Backup(zip) => may_write_backup(app, &zip),
+        DbCopy::Move(dir) => {
+            app.state::<Grants>().check(&dir)?;
+            move_target_ok(&library, &dir)
+        }
+        DbCopy::Other => Err("Not a path you picked".into()),
+    }
 }
 
 #[tauri::command]
@@ -556,6 +666,64 @@ mod tests {
         copy_db(&db, &copy2);
         assert!(copy_library(&full, &copy2, &media, &files(), &AtomicBool::new(false), &mut |_, _| {}).is_err());
         assert!(!copy2.exists() && full.join("notes.txt").is_file());
+    }
+
+    #[test]
+    fn a_cancelled_or_failed_move_removes_what_it_copied_but_keeps_the_folder() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (db, media) = library(&tmp.path().join("lib"));
+        let dest = tmp.path().join("USB stick");
+        std::fs::create_dir_all(&dest).unwrap();
+        let copy = dest.join("armory.db.partial");
+        copy_db(&db, &copy);
+        let cancel = AtomicBool::new(false);
+        let err = copy_library(&dest, &copy, &media, &files(), &cancel, &mut |done, _| {
+            if done == 1 {
+                cancel.store(true, Ordering::Relaxed);
+            }
+        })
+        .unwrap_err();
+        assert_eq!(err, CANCELLED);
+        assert!(dest.is_dir());
+        assert_eq!(std::fs::read_dir(&dest).unwrap().count(), 0, "the folder is left empty");
+
+        // A copy whose database doesn't check out is removed too.
+        std::fs::write(&copy, vec![0u8; 4096]).unwrap();
+        let err = copy_library(&dest, &copy, &media, &files(), &AtomicBool::new(false), &mut |_, _| {}).unwrap_err();
+        assert!(err.contains("didn’t check out"), "{err}");
+        assert_eq!(std::fs::read_dir(&dest).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn a_backup_whose_database_is_damaged_is_refused_after_unpacking() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (_db, media) = library(&tmp.path().join("lib"));
+        let zip = tmp.path().join("b.zip");
+        let bad = tmp.path().join("bad.db");
+        std::fs::write(&bad, vec![0u8; 4096]).unwrap();
+        write_zip(&zip, &bad, r#"{"format":1,"schema":9}"#, &media, &files(), &AtomicBool::new(false), &mut |_, _| {}).unwrap();
+        let out = tmp.path().join("library-restored-2026-12-15");
+        let err = extract_zip(&zip, &out, &AtomicBool::new(false), &mut |_, _| {}).unwrap_err();
+        assert!(err.contains("damaged"), "{err}");
+    }
+
+    #[test]
+    fn page_supplied_names_are_checked() {
+        assert!(valid_day("2026-12-15"));
+        assert!(!valid_day("x/../../Somewhere"));
+        assert!(!valid_day("2026-12-1"));
+        let zip = Path::new(r"D:\Backups\Armory Codex backup 2026-12-15.zip");
+        assert!(db_copy_of_backup(zip, Path::new(r"D:\Backups\Armory Codex backup 2026-12-15.zip.db.partial")));
+        assert!(!db_copy_of_backup(zip, Path::new(r"C:\Users\Miche\thesis.docx")));
+        let dir = Path::new(r"E:\Мои\Armory");
+        assert!(db_copy_of_move(dir, Path::new(r"E:/Мои/Armory/armory.db.partial")));
+        assert!(!db_copy_of_move(dir, Path::new(r"E:\Мои\thesis.docx")));
+        let lib = Path::new(r"C:\lib");
+        assert_eq!(db_copy_target(lib, Path::new(r"C:\lib\snapshots\armory-2026-12-15-daily.db")), DbCopy::Snapshot);
+        assert_eq!(db_copy_target(lib, Path::new(r"D:\B\x.zip.db.partial")), DbCopy::Backup(PathBuf::from(r"D:\B\x.zip")));
+        assert_eq!(db_copy_target(lib, Path::new(r"E:\Armory\armory.db.partial")), DbCopy::Move(PathBuf::from(r"E:\Armory")));
+        assert_eq!(db_copy_target(lib, Path::new(r"C:\Windows\x.db")), DbCopy::Other);
+        assert_eq!(db_copy_target(lib, Path::new(r"C:\lib\snapshots\..\..\x.db")), DbCopy::Other);
     }
 
     #[test]

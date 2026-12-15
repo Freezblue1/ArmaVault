@@ -177,8 +177,16 @@ export class TrashRepo {
 
   private async purgeRows(items: TrashRef[]): Promise<void> {
     if (!items.length) return;
-    const by = byKind(items);
+    const asked = byKind(items);
     await this.db.transaction(async (tx) => {
+      // Only what is still in the Trash: a stale row (restored or undone since) is left alone.
+      const by = Object.fromEntries(TRASH_KINDS.map((k) => [k, [] as string[]])) as Record<TrashKind, string[]>;
+      for (const kind of TRASH_KINDS) {
+        const ids = asked[kind];
+        if (!ids.length) continue;
+        const rows = await tx.query<{ id: string }>(`${IN_TRASH[kind]} AND x.id IN (${marks(ids.length)})`, ids);
+        by[kind] = rows.map((r) => r.id);
+      }
       const del = async (sql: string, ids: string[], times = 1) => {
         if (ids.length) await tx.execute(sql.replaceAll('(?)', `(${marks(ids.length)})`), Array.from({ length: times }, () => ids).flat());
       };
@@ -234,6 +242,21 @@ export class TrashRepo {
 }
 
 export type TrashImpact = { cards: number; pictures: number; other: number; linkedFrom: number; citations: number; smart: number };
+
+/** `SELECT x.id …` of the items of each kind that are in the Trash (a picture also when its card is). */
+const IN_TRASH: Record<TrashKind, string> = {
+  card: 'SELECT x.id FROM card x WHERE x.deleted_at IS NOT NULL',
+  picture: 'SELECT x.id FROM card_media x JOIN card c ON c.id = x.card_id WHERE (x.deleted_at IS NOT NULL OR c.deleted_at IS NOT NULL)',
+  source: 'SELECT x.id FROM source x WHERE x.deleted_at IS NOT NULL',
+  collection: 'SELECT x.id FROM collection x WHERE x.deleted_at IS NOT NULL',
+  smart: 'SELECT x.id FROM smart_collection x WHERE x.deleted_at IS NOT NULL',
+  tag: 'SELECT x.id FROM tag x WHERE x.deleted_at IS NOT NULL',
+  comparison: 'SELECT x.id FROM comparison x WHERE x.deleted_at IS NOT NULL',
+  layout: 'SELECT x.id FROM graph_layout x WHERE x.deleted_at IS NOT NULL',
+  relation: 'SELECT x.id FROM relation x WHERE x.deleted_at IS NOT NULL',
+  relationType: 'SELECT x.id FROM relation_type x WHERE x.deleted_at IS NOT NULL AND x.is_builtin = 0',
+  choiceList: 'SELECT x.id FROM choice_list x WHERE x.deleted_at IS NOT NULL AND x.is_builtin = 0',
+};
 
 function byKind(items: TrashRef[]): Record<TrashKind, string[]> {
   const out = Object.fromEntries(TRASH_KINDS.map((k) => [k, [] as string[]])) as Record<TrashKind, string[]>;

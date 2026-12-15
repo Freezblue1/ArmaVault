@@ -45,6 +45,8 @@ export interface LibraryHost {
   inspectBackup(path: string): Promise<BackupManifest | null>;
   /** Unpacks a backup into a new folder beside the library; `missing` = pictures without a file. */
   extractBackup(path: string, day: string, onProgress: Progress): Promise<{ dir: string; missing: number }>;
+  /** Removes a folder `extractBackup` made this session (never anything else). */
+  discardRestore(dir: string): Promise<void>;
   /** Copies the library (database copy `dbCopy`, pictures) into an empty picked folder. */
   copyLibrary(dest: string, dbCopy: string, mediaFiles: string[], onProgress: Progress): Promise<void>;
   checkLibrary(dir: string): Promise<{ ok: boolean; schema: number; error?: string }>;

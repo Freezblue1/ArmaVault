@@ -67,11 +67,23 @@ describe('restore', () => {
     expect(host.called('switchLibrary')[0]!.args).toEqual(['C:/lib/r']);
   });
 
+  it('Cancel at the missing-pictures prompt removes the unpacked folder', async () => {
+    host.backups.set('C:/b.zip', manifest(MAX));
+    host.extractResult = { dir: 'C:/lib/r', missing: 3 };
+    host.checkResult = { ok: true, schema: MAX };
+    expect(await repos.libraryOps.restore('C:/b.zip', () => undefined)).toEqual({ missing: 3 });
+    await repos.libraryOps.discardRestore('C:/b.zip');
+    expect(host.called('discardRestore').map((c) => c.args[0])).toEqual(['C:/lib/r']);
+    await repos.libraryOps.restore('C:/b.zip', () => undefined);
+    expect(host.called('extractBackup')).toHaveLength(2);
+  });
+
   it('refuses a damaged backup', async () => {
     host.backups.set('C:/b.zip', manifest(MAX));
     host.checkResult = { ok: false, schema: 0, error: 'database disk image is malformed' };
     await expect(repos.libraryOps.restore('C:/b.zip', () => undefined)).rejects.toThrow('This backup is damaged and can’t be restored.');
     expect(host.called('switchLibrary')).toHaveLength(0);
+    expect(host.called('discardRestore').map((c) => c.args[0])).toEqual(['C:/lib/library-restored']);
   });
 });
 
@@ -95,6 +107,24 @@ describe('moving the library', () => {
     host.checkResult = { ok: false, schema: 0, error: 'disk I/O error' };
     await expect(repos.libraryOps.moveLibrary('D:/y', () => undefined)).rejects.toThrow('The copy in D:/y didn’t check out (disk I/O error). Your library stays where it is.');
     expect(host.called('switchLibrary')).toHaveLength(0);
+  });
+
+  it('Cancel on a move still waiting behind an automatic backup cancels only the move', async () => {
+    host.cfg.backup = { folder: 'D:/Backups', every: 'day', keep: 4 };
+    host.folders.set('D:/Backups', new Map());
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    host.during = () => gate;
+    const auto = repos.backup.runAutoBackup(new Date(2026, 11, 15, 9));
+    await new Promise((r) => setTimeout(r, 10));
+    const move = repos.libraryOps.moveLibrary('D:/z', () => undefined);
+    await new Promise((r) => setTimeout(r, 10));
+    repos.libraryOps.cancel();
+    expect(host.cancelled).toBe(false);
+    release();
+    expect(await auto).toBe('done');
+    await expect(move).rejects.toThrow('Cancelled');
+    expect(host.called('copyLibrary')).toHaveLength(0);
   });
 
   it('holds Delete forever while copying', async () => {

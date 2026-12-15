@@ -30,6 +30,18 @@ export class LibraryOps {
     private readonly clock: Clock,
   ) {}
 
+  private moving: 'idle' | 'waiting' | 'running' = 'idle';
+  private cancelWaiting = false;
+
+  /**
+   * Cancels a restore or move. A move still waiting for another job (an automatic backup) just
+   * won't start, so that other job is never the one cancelled.
+   */
+  cancel(): void {
+    if (this.moving === 'waiting') this.cancelWaiting = true;
+    else this.host?.cancel();
+  }
+
   private need(): LibraryHost {
     if (!this.host) throw new Error('This needs the desktop app.');
     return this.host;
@@ -57,24 +69,39 @@ export class LibraryOps {
       this.extracted.set(path, unpacked);
     }
     const lib = await host.checkLibrary(unpacked.dir);
-    if (!lib.ok) {
-      this.extracted.delete(path);
-      throw new Error(DAMAGED);
+    if (!lib.ok || lib.schema > LATEST) {
+      await this.discardRestore(path);
+      throw new Error(lib.ok ? newer(lib.schema) : DAMAGED);
     }
-    if (lib.schema > LATEST) throw new Error(newer(lib.schema));
     if (unpacked.missing > 0 && !opts.acceptMissing) return { missing: unpacked.missing };
     await host.switchLibrary(unpacked.dir);
     return 'switched';
   }
 
+  /** Removes the folder a backup was unpacked into, when the owner doesn't go ahead with it. */
+  async discardRestore(path: string): Promise<void> {
+    const unpacked = this.extracted.get(path);
+    if (!unpacked) return;
+    this.extracted.delete(path);
+    await this.need().discardRestore(unpacked.dir);
+  }
+
   /** Copies the library into an empty folder, checks the copy, then switches to it. */
   async moveLibrary(dest: string, onProgress: Progress): Promise<void> {
     const host = this.need();
-    await this.lock.run(async () => {
-      const dbCopy = joinPath(dest, 'armory.db.partial');
-      await this.db.backup(dbCopy);
-      await host.copyLibrary(dest, dbCopy, await mediaFileList(this.db), onProgress);
-    });
+    this.moving = 'waiting';
+    this.cancelWaiting = false;
+    try {
+      await this.lock.run(async () => {
+        if (this.cancelWaiting) throw new Error('Cancelled');
+        this.moving = 'running';
+        const dbCopy = joinPath(dest, 'armory.db.partial');
+        await this.db.backup(dbCopy);
+        await host.copyLibrary(dest, dbCopy, await mediaFileList(this.db), onProgress);
+      });
+    } finally {
+      this.moving = 'idle';
+    }
     const lib = await host.checkLibrary(dest);
     if (!lib.ok) throw new Error(`The copy in ${dest} didn’t check out (${lib.error ?? 'unknown problem'}). Your library stays where it is.`);
     await host.switchLibrary(dest);
