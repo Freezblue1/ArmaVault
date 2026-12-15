@@ -11,8 +11,37 @@ export type AppHandle = {
   page: Page;
   libraryDir: string;
   restart(): Promise<AppHandle>;
+  /** After the app restarted itself (restore, move): connects to the new process on the same port. */
+  reconnect(): Promise<AppHandle>;
   close(): Promise<void>;
 };
+
+/** The app process whose WebView listens on `port` (the WebView's parent). */
+function appPidOnPort(port: number): number | undefined {
+  const ps = spawnSync('powershell', ['-NoProfile', '-Command',
+    `$w = (Get-NetTCPConnection -LocalPort ${port} -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1).OwningProcess; `
+    + `if ($w) { (Get-CimInstance Win32_Process -Filter "ProcessId=$w").ParentProcessId }`], { encoding: 'utf8' });
+  const pid = Number(ps.stdout.trim());
+  return Number.isInteger(pid) && pid > 0 ? pid : undefined;
+}
+
+async function connect(port: number) {
+  // Retries the whole attach: right after a restart the old WebView may still answer, then go away.
+  return waitFor('app page', async () => {
+    const res = await fetch(`http://127.0.0.1:${port}/json/version`);
+    if (!res.ok) return undefined;
+    const browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
+    for (let i = 0; i < 20 && browser.isConnected(); i++) {
+      for (const p of browser.contexts().flatMap((c) => c.pages())) {
+        if (p.url().startsWith('devtools://')) continue;
+        if (await p.getByTestId('new-card-button').count().catch(() => 0)) return { browser, page: p };
+      }
+      await new Promise((r) => setTimeout(r, 500));
+    }
+    await browser.close().catch(() => undefined);
+    return undefined;
+  }, 90_000);
+}
 
 function freePort(): Promise<number> {
   return new Promise((ok, fail) => {
@@ -87,36 +116,44 @@ export async function launchApp(opts: LaunchOptions = {}): Promise<AppHandle> {
 
   let browser: Browser | undefined;
   try {
-    await waitFor('DevTools endpoint', async () => {
-      const res = await fetch(`http://127.0.0.1:${port}/json/version`);
-      return res.ok ? true : undefined;
-    });
-    browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
-    const b = browser;
-    const page = await waitFor('app page', () => {
-      const pages = b.contexts().flatMap((c) => c.pages());
-      return Promise.resolve(pages.find((p) => !p.url().startsWith('devtools://')));
-    });
-    await page.waitForSelector('[data-testid="new-card-button"]', { timeout: 60_000 });
+    const first = await connect(port);
+    browser = first.browser;
 
-    const close = async () => {
-      // Ask the window to close (WM_CLOSE) so the app can save pending edits, then make sure it is gone.
-      spawnSync('taskkill', ['/PID', String(proc.pid), '/T'], { stdio: 'ignore' });
-      const done = await Promise.race([exited(proc).then(() => true), new Promise<boolean>((r) => setTimeout(() => r(false), 15_000))]);
-      if (!done) spawnSync('taskkill', ['/PID', String(proc.pid), '/T', '/F'], { stdio: 'ignore' });
-      await exited(proc);
-      await b.close().catch(() => undefined);
+    // A restart started by the app itself runs in a new process we didn't spawn: found by its port.
+    const handleFor = (b: Browser, page: Page, own: ChildProcess | null): AppHandle => {
+      const close = async () => {
+        const ownAlive = own !== null && own.exitCode === null;
+        const pid = ownAlive ? own.pid : appPidOnPort(port);
+        // Ask the window to close (WM_CLOSE) so the app can save pending edits, then make sure it is gone.
+        if (pid) spawnSync('taskkill', ['/PID', String(pid), '/T'], { stdio: 'ignore' });
+        const gone = ownAlive
+          ? exited(own).then(() => true)
+          : waitFor('app exit', () => Promise.resolve(appPidOnPort(port) ? undefined : true), 15_000).then(() => true, () => false);
+        const done = await Promise.race([gone, new Promise<boolean>((r) => setTimeout(() => r(false), 15_000))]);
+        if (!done && pid) spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore' });
+        if (ownAlive) await exited(own);
+        else await waitFor('app exit', () => Promise.resolve(appPidOnPort(port) ? undefined : true), 15_000).catch(() => undefined);
+        await b.close().catch(() => undefined);
+      };
+      return {
+        page,
+        libraryDir,
+        close,
+        restart: async () => {
+          await close();
+          return launchApp({ ...opts, libraryDir, appData });
+        },
+        reconnect: async () => {
+          // The old WebView goes away with the old process; only then is the port the new app's.
+          await waitFor('the old app to go', () => Promise.resolve(b.isConnected() ? undefined : true), 60_000);
+          await b.close().catch(() => undefined);
+          if (own) await exited(own);
+          const next = await connect(port);
+          return handleFor(next.browser, next.page, null);
+        },
+      };
     };
-    const handle: AppHandle = {
-      page,
-      libraryDir,
-      close,
-      restart: async () => {
-        await close();
-        return launchApp({ ...opts, libraryDir, appData });
-      },
-    };
-    return handle;
+    return handleFor(first.browser, first.page, proc);
   } catch (err) {
     await browser?.close().catch(() => undefined);
     spawnSync('taskkill', ['/PID', String(proc.pid), '/T', '/F'], { stdio: 'ignore' });

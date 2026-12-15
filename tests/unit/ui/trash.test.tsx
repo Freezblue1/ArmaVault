@@ -23,6 +23,29 @@ describe('Trash', () => {
     expect(await repos.cards.get(card.id)).not.toBeNull();
   });
 
+  it('shows a card deleted again after it was restored', async () => {
+    const { repos } = await makeTestRepos();
+    const card = await repos.cards.create({ typeKey: 'tank', name: 'Tiger II' });
+    await repos.media.add(card.id, { bytes: pngBytes(20, 20), nameHint: 'p.png' });
+    const { user } = await renderApp(`/card/${card.id}`, repos);
+    await user.click(await screen.findByTestId('delete-card'));
+    await screen.findByText('Deleted “Tiger II”.');
+    await user.click(screen.getByTestId('nav-trash'));
+    await user.click(within(await screen.findByTestId(`trash-row-card-${card.id}`)).getByRole('button', { name: 'Restore' }));
+    await waitFor(() => expect(screen.queryByTestId(`trash-row-card-${card.id}`)).toBeNull());
+
+    await user.keyboard('{Control>}k{/Control}');
+    await user.type(await screen.findByTestId('quick-search-input'), 'Tiger II');
+    await user.click(await screen.findByText('Tiger II', { selector: '.quick-name' }));
+    await user.click(await screen.findByTestId('delete-card'));
+    await waitFor(() => expect(screen.getByTestId('nav-trash')).toHaveTextContent('Trash 1'));
+    await user.click(screen.getByTestId('nav-trash'));
+    const row = await screen.findByTestId(`trash-row-card-${card.id}`);
+    await user.click(within(row).getByRole('button', { name: 'Delete forever' }));
+    await user.click(await screen.findByTestId('trash-confirm'));
+    expect(await screen.findByText('The Trash is empty.')).toBeInTheDocument();
+  });
+
   it('deletes a selection forever after naming what goes', async () => {
     const { repos } = await makeTestRepos();
     const a = await repos.cards.create({ typeKey: 'tank', name: 'A' });
