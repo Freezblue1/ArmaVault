@@ -29,6 +29,15 @@ describe('Wikipedia import: finding the article', () => {
     expect(await screen.findByRole('heading', { name: /Import from “Tiger II”/ })).toBeInTheDocument();
   });
 
+  it('goes back to the search from the review for a different article', async () => {
+    const { repos, cardId } = await citedTiger();
+    const { user } = await renderApp(`/card/${cardId}`, repos);
+    await user.click(await screen.findByTestId('card-import-wiki'));
+    await user.click(await screen.findByTestId('review-other-article'));
+    expect(await screen.findByTestId('wiki-search-input')).toHaveValue('Tiger II');
+    expect(await screen.findByTestId('wiki-hit-Tiger II')).toBeInTheDocument();
+  });
+
   it('starts a new card from Wikipedia, following a redirect', async () => {
     const { user } = await renderApp('/');
     await user.click(await screen.findByTestId('new-card-button'));

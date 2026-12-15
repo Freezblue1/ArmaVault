@@ -1,4 +1,5 @@
-import type { FuzzyDate } from '../domain/types';
+import type { FuzzyDate, NumberConfig, Quantity } from '../domain/types';
+import { UNITS } from '../units/units';
 import type { Article, Entity } from './client';
 import { RULES, SPEC_BOXES, type ReadContext } from './mapping';
 import { findTemplates, stripMarkup, type Template } from './wikitext';
@@ -11,7 +12,8 @@ import { findTemplates, stripMarkup, type Template } from './wikitext';
 export type Origin = 'wikipedia' | 'wikidata';
 export type RowCandidate = { link: { title: string; text: string } | null; count?: number; numbers: Record<string, number> };
 export type Candidate =
-  | { kind: 'number'; si: number; note: string; origin: Origin }
+  /** `quantity`: what the written unit measures, when the entry had one (checked against the field). */
+  | { kind: 'number'; si: number; note: string; origin: Origin; quantity?: Quantity }
   | { kind: 'date'; date: FuzzyDate; note: string; origin: Origin }
   | { kind: 'text'; text: string; note: string; origin: Origin }
   | { kind: 'labels'; labels: string[]; note: string; origin: Origin }
@@ -21,6 +23,11 @@ export type AlsoLine = { label: string; text: string };
 export type Labels = Map<string, { label: string; enwiki: string | null }>;
 
 /** Every field key some mapping fills (the import button shows only for types that have one). */
+/** What a number field accepts: its quantity and the quantities of its metric and imperial units. */
+export function fieldQuantities(cfg: NumberConfig): Quantity[] {
+  return [...new Set([cfg.quantity, UNITS[cfg.unit.metric]?.quantity, UNITS[cfg.unit.imperial]?.quantity].filter((q): q is Quantity => !!q))];
+}
+
 export function importableKeys(): Set<string> {
   return new Set(RULES.map((r) => r.key));
 }
@@ -71,7 +78,13 @@ function defaultIndex(key: string, cands: Candidate[]): number {
 
 const SKIP_ALSO = /^(is[ _].*|image.*|caption|alt|name|spec label|ref|prime units\?|more .*|.* note|\d+|coordinates|map.*|conflict|logo.*|signature|embed|module)$/;
 
-export function collectCandidates(article: Article, entity: Entity | null, labels: Labels, fieldKeys: Set<string>): { found: Found[]; also: AlsoLine[] } {
+/**
+ * `quantities`: what each number field measures (its quantity and those of its display units); a figure
+ * written in a unit of another quantity ("170 km" for a speed) is left out rather than stored wrong.
+ */
+export function collectCandidates(
+  article: Article, entity: Entity | null, labels: Labels, fieldKeys: Set<string>, quantities: Map<string, Quantity[]> = new Map(),
+): { found: Found[]; also: AlsoLine[] } {
   const boxes: Template[] = findTemplates(article.wikitext, SPEC_BOXES);
   const used = new Set<string>();
   let touched: string[] = [];
@@ -92,7 +105,8 @@ export function collectCandidates(article: Article, entity: Entity | null, label
   for (const rule of RULES) {
     if (!fieldKeys.has(rule.key)) continue;
     touched = [];
-    const raw = rule.read(ctx);
+    const q = quantities.get(rule.key);
+    const raw = rule.read(ctx).filter((c) => c.kind !== 'number' || !c.quantity || !q || q.includes(c.quantity));
     const prefer = rule.prefer ?? 'wikipedia';
     const ordered = [...raw.filter((c) => c.origin === prefer), ...raw.filter((c) => c.origin !== prefer)];
     const cands: Candidate[] = [];

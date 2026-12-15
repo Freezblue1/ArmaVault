@@ -95,7 +95,12 @@ export function WikiImportPage() {
   if (!target) return <p className="empty-main">Pick a card or a type to import into.</p>;
 
   if (view.kind === 'review') {
-    return <ReviewScreen plan={view.plan} onCancel={back} onDone={(id) => void navigate(`/card/${id}`)} />;
+    const other = () => {
+      const q = query.trim() || view.plan.name;
+      setQuery(q);
+      search(q);
+    };
+    return <ReviewScreen plan={view.plan} onCancel={back} onDone={(id) => void navigate(`/card/${id}`)} onOtherArticle={other} />;
   }
 
   return (

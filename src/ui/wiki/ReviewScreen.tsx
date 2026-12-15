@@ -58,7 +58,7 @@ function TargetTypeName(props: { typeKey: string | undefined }) {
 }
 
 /** The review screen (Round C design §8): nothing is written until Apply. */
-export function ReviewScreen(props: { plan: ImportPlan; onCancel: () => void; onDone: (cardId: string) => void }) {
+export function ReviewScreen(props: { plan: ImportPlan; onCancel: () => void; onDone: (cardId: string) => void; onOtherArticle?: () => void }) {
   const { plan } = props;
   const repos = useRepos();
   const client = useQueryClient();
@@ -140,7 +140,17 @@ export function ReviewScreen(props: { plan: ImportPlan; onCancel: () => void; on
     <div className="review" data-testid="wiki-review">
       <header className="review-head">
         <h1>Import from “{plan.article.title}”</h1>
-        <span className="review-sub">en.wikipedia.org{plan.entity ? ` · Wikidata ${plan.entity.id}` : ''}</span>
+        <span className="review-sub">
+          en.wikipedia.org{plan.entity ? ` · Wikidata ${plan.entity.id}` : ''}
+          {props.onOtherArticle && (
+            <>
+              {' · '}
+              <button type="button" className="btn btn-quiet" data-testid="review-other-article" onClick={props.onOtherArticle} disabled={busy}>
+                Different article…
+              </button>
+            </>
+          )}
+        </span>
         <button type="button" className="btn" data-testid="review-cancel" onClick={props.onCancel} disabled={busy}>Cancel</button>
         <button type="button" className="btn btn-primary" data-testid="review-apply" onClick={() => void apply()}
           disabled={busy || (count === 0 && pictures.size === 0)}>

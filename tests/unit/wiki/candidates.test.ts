@@ -1,18 +1,21 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { WikiClient, referencedIds, type Article, type Entity } from '../../../src/core/wiki/client';
-import { collectCandidates, importableKeys, type Candidate, type Found, type Labels } from '../../../src/core/wiki/candidates';
+import { collectCandidates, fieldQuantities, importableKeys, type Candidate, type Found, type Labels } from '../../../src/core/wiki/candidates';
+import type { NumberConfig, Quantity } from '../../../src/core/domain/types';
 import { FixtureWebFetcher } from '../../../src/platform/node/fixture-web';
 import { makeTestRepos, WIKI_FIXTURES } from '../../helpers/test-db';
 
 const client = new WikiClient(new FixtureWebFetcher(WIKI_FIXTURES));
 const keysOf: Record<string, Set<string>> = {};
+/** What each number field of the five built-in types measures. */
+const quantities = new Map<string, Quantity[]>();
 
 async function collect(title: string, typeKey: string, drop: string[] = []) {
   const a = (await client.article(title)) as Article;
   const e: Entity | null = a.qid ? await client.entity(a.qid) : null;
   const labels: Labels = e ? await client.labels(referencedIds(e)) : new Map<string, { label: string; enwiki: string | null }>();
   const keys = new Set([...keysOf[typeKey]!].filter((k) => !drop.includes(k)));
-  return collectCandidates(a, e, labels, keys);
+  return collectCandidates(a, e, labels, keys, quantities);
 }
 const field = (found: Found[], key: string) => found.find((f) => f.fieldKey === key);
 const nums = (f: Found | undefined) => f!.candidates.map((c) => (c as Extract<Candidate, { kind: 'number' }>).si);
@@ -21,7 +24,9 @@ const pick = (f: Found | undefined) => f!.candidates[f!.defaultIndex]!;
 beforeAll(async () => {
   const { repos } = await makeTestRepos();
   for (const t of ['tank', 'aircraft', 'gun', 'engine', 'conflict']) {
-    keysOf[t] = new Set((await repos.cardTypes.get(t)).groups.flatMap((g) => g.fields.map((f) => f.key)));
+    const fields = (await repos.cardTypes.get(t)).groups.flatMap((g) => g.fields);
+    keysOf[t] = new Set(fields.map((f) => f.key));
+    for (const f of fields) if (f.kind === 'number') quantities.set(f.key, fieldQuantities(f.config as NumberConfig));
   }
 });
 
@@ -150,5 +155,38 @@ describe('importableKeys', () => {
   it('names every field some mapping fills', () => {
     for (const k of ['nations', 'combat_weight', 'max_speed', 'caliber', 'engines', 'engagements']) expect(importableKeys().has(k)).toBe(true);
     expect(importableKeys().has('personal_notes')).toBe(false);
+  });
+});
+
+describe('units that do not fit the field (Review Focus 2)', () => {
+  const article = (box: string): Article => ({
+    title: 'X', revid: 1, url: 'https://en.wikipedia.org/wiki/X', qid: null, disambiguation: false, links: [], wikitext: box,
+  });
+  const read = (box: string, keys: string[]) => collectCandidates(article(box), null, new Map(), new Set(keys), quantities).found;
+
+  it('adds the inches of a feet-and-inches length', () => {
+    const f = read('{{Infobox weapon|length={{convert|20|ft|7|in|m}}|width=19 ft 2 in}}', ['length_hull', 'width']);
+    expect(nums(field(f, 'length_hull'))[0]).toBeCloseTo(6.2738, 3);
+    expect(nums(field(f, 'width'))[0]).toBeCloseTo(5.842, 3);
+  });
+
+  it('leaves "tons" out, which could be short or long tons', () => {
+    expect(field(read('{{Infobox weapon|weight=33 tons}}', ['combat_weight']), 'combat_weight')).toBeUndefined();
+  });
+
+  it('drops a value whose unit measures something else', () => {
+    const f = read('{{Infobox weapon|speed=170 km}}', ['speed_road']);
+    expect(field(f, 'speed_road')).toBeUndefined();
+  });
+
+  it('takes the altitude, not the speed, from a max speed note', () => {
+    const f = read('{{Aircraft specs|max speed kmh=640|max speed note={{convert|560|km/h}} at 6,000 m}}', ['max_speed_alt']);
+    expect(nums(field(f, 'max_speed_alt'))).toEqual([6000]);
+  });
+
+  it('reads "kn" as kilonewtons in a thrust parameter', () => {
+    const f = read('{{Aircraft specs|eng1 number=1|eng1 name=[[Jumo 004]]|eng1 type=turbojet|eng1 kn=8.8 kn}}', ['engines']);
+    const rows = (field(f, 'engines')?.candidates[0] as Extract<Candidate, { kind: 'rows' }> | undefined)?.rows ?? [];
+    expect(rows[0]?.numbers.thrust_dry_each).toBeCloseTo(8800, 0);
   });
 });

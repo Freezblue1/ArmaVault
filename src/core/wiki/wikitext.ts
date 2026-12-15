@@ -15,7 +15,8 @@ export type Read = {
 
 /** Wiki unit spellings → keys of `UNITS` (src/core/units/units.ts). A unit not here is not offered. */
 export const UNIT_ALIASES: Record<string, string> = {
-  t: 't', tonne: 't', tonnes: 't', ton: 't', tons: 't', kg: 'kg', lb: 'lb', lbs: 'lb',
+  // "ton(s)" is left out: US articles mean short tons, British ones long tons.
+  t: 't', tonne: 't', tonnes: 't', kg: 'kg', lb: 'lb', lbs: 'lb',
   mm: 'mm', m: 'm', km: 'km', ft: 'ft', in: 'in', ftin: 'ft', mi: 'mi', yd: 'yd',
   'km/h': 'km_h', kmh: 'km_h', kph: 'km_h', mph: 'mph', kn: 'kn', kt: 'kn', knots: 'kn', 'm/s': 'm_s', 'ft/s': 'ft_s',
   PS: 'hp_metric', ps: 'hp_metric', hp: 'hp_mech', bhp: 'hp_mech', shp: 'hp_mech', kW: 'kW', kw: 'kW',
@@ -147,6 +148,11 @@ function readConvert(t: Template): { value: number | { min: number; max: number 
     if (b === null) return null;
     return { value: { min: Math.min(a, b), max: Math.max(a, b) }, unit: p(4) ?? '', rangeSep: true };
   }
+  // {{convert|20|ft|7|in|m}}: feet and inches.
+  if (sep === 'ft' && p(4) === 'in') {
+    const inches = num(p(3));
+    if (inches !== null) return { value: a + inches / 12, unit: 'ft', rangeSep: false };
+  }
   return { value: a, unit: sep ?? '', rangeSep: false };
 }
 
@@ -244,11 +250,19 @@ function readEntry(raw: string): Read {
     const b = m[3] !== undefined ? num(m[3]) : null;
     const after = body.slice(m.index + m[0].length);
     const u = unitAt(after);
+    let rest = after.slice(u.length);
+    let inches = 0;
+    // "19 ft 2 in": the inches belong to the value.
+    const inch = u.unit === 'ft' && b === null ? /^\s*(\d+(?:\.\d+)?)\s*in\b\.?/.exec(rest) : null;
+    if (inch) {
+      inches = Number(inch[1]);
+      rest = rest.slice(inch[0].length);
+    }
     const before = body.slice(0, m.index);
-    const note = tidyNote(`${before} ${after.slice(u.length)}`);
+    const note = tidyNote(`${before} ${rest}`);
     // A number that is only part of a name ("8.8 cm KwK 43") is not a value when the entry links somewhere.
     if (!(links.length && !u.unit && before.trim())) {
-      const value = b !== null ? { min: Math.min(a, b), max: Math.max(a, b) } : a;
+      const value = b !== null ? { min: Math.min(a, b), max: Math.max(a, b) } : a + inches / 12;
       return { value, unit: u.unit, note, links };
     }
   }

@@ -1,9 +1,10 @@
 import type { SqlDriver } from '../db/driver';
-import type { CardData, CardType, ChoiceConfig, ColumnDef, FieldDef, FieldValue, FuzzyDate, ReferenceConfig, Row, RowsConfig, TextConfig } from '../domain/types';
+import type { CardData, CardType, ChoiceConfig, ColumnDef, FieldDef, FieldValue, FuzzyDate, NumberConfig, ReferenceConfig, Row, RowsConfig, TextConfig } from '../domain/types';
 import type { Clock, IdGen } from '../ids';
 import type { Repositories } from '../repo';
 import { foldText } from '../text';
-import { collectCandidates, type AlsoLine, type Candidate, type Labels, type RowCandidate } from './candidates';
+import { nationKeyFor } from './nations';
+import { collectCandidates, fieldQuantities, type AlsoLine, type Candidate, type Labels, type RowCandidate } from './candidates';
 import { articleUrl, pictureFiles, referencedIds, type Article, type Entity, type ImageInfo, type SearchHit, type WikiClient } from './client';
 import { parseDate } from './mapping';
 import { findTemplates, param, stripMarkup } from './wikitext';
@@ -76,15 +77,21 @@ export class WikiImporter {
     return this.client.search(q);
   }
 
-  /** The URL of a Wikipedia article this card already cites (to offer re-import from it). */
+  /**
+   * The URL of a Wikipedia article this card already cites (to offer re-import from it): a source an
+   * import made ("… — Wikipedia") first, then the one cited on most values, then the oldest.
+   */
   async citedArticle(cardId: string): Promise<string | null> {
     const [row] = await this.db.query<{ url: string }>(
       `SELECT s.url FROM source s
         WHERE s.deleted_at IS NULL AND s.url LIKE 'https://en.wikipedia.org/wiki/%'
           AND (s.id IN (SELECT source_id FROM citation_index WHERE card_id = ?)
                OR s.id IN (SELECT source_id FROM card_media WHERE card_id = ? AND deleted_at IS NULL))
-        ORDER BY s.created_at LIMIT 1`,
-      [cardId, cardId],
+        ORDER BY (s.publisher = 'Wikipedia' AND s.title LIKE '% — Wikipedia') DESC,
+                 (SELECT COUNT(*) FROM citation_index ci WHERE ci.card_id = ? AND ci.source_id = s.id) DESC,
+                 s.created_at
+        LIMIT 1`,
+      [cardId, cardId, cardId],
     );
     return row?.url ?? null;
   }
@@ -115,7 +122,8 @@ export class WikiImporter {
     if ('cardId' in target && !card) throw new Error('This card no longer exists');
     const type = await repos.cardTypes.get(card ? card.typeKey : (target as { typeKey: string }).typeKey);
     const fields = type.groups.flatMap((g) => g.fields.filter((f) => !f.hidden && f.kind !== 'computed').map((f) => ({ f, section: g.label })));
-    const { found, also } = collectCandidates(article, entity, labels, new Set(fields.map((x) => x.f.key)));
+    const quantities = new Map(fields.flatMap((x) => (x.f.kind === 'number' ? [[x.f.key, fieldQuantities(x.f.config as NumberConfig)] as const] : [])));
+    const { found, also } = collectCandidates(article, entity, labels, new Set(fields.map((x) => x.f.key)), quantities);
     if (!found.length) return { error: 'nothing' };
 
     const rows: PlanRow[] = [];
@@ -271,7 +279,7 @@ export class WikiImporter {
         const open = await repos.choices.allowsQuickAdd(listKey, tx);
         const keys: string[] = [];
         for (const label of (f.config as ChoiceConfig).multi ? c.labels : c.labels.slice(0, 1)) {
-          const item = (await repos.choices.find(listKey, label, tx)) ?? (open ? await repos.choices.addItem(listKey, label, tx) : null);
+          const item = (await this.findItem(listKey, label, tx)) ?? (open ? await repos.choices.addItem(listKey, label, tx) : null);
           if (item && !keys.includes(item.key)) keys.push(item.key);
         }
         if (!keys.length) return undefined;
@@ -317,6 +325,15 @@ export class WikiImporter {
     };
   }
 
+  /** An item by label or alias; for Nations also by a historical country name ("Nazi Germany" → Germany (1933–45)). */
+  private async findItem(listKey: string, label: string, db: SqlDriver = this.db) {
+    const choices = this.repos().choices;
+    const found = await choices.find(listKey, label, db);
+    if (found || listKey !== 'nations') return found;
+    const key = nationKeyFor(label);
+    return key ? ((await choices.items(listKey, db)).find((i) => i.key === key) ?? null) : null;
+  }
+
   /** Choice matches and link targets for one candidate; links already in the table are dropped. */
   private async resolve(type: CardType, f: FieldDef, c: Candidate, current: FieldValue | undefined): Promise<PlanRow['perCandidate'][number]> {
     const repos = this.repos();
@@ -326,7 +343,7 @@ export class WikiImporter {
       const info: ChoiceInfo = { matched: [], created: [], refused: [] };
       const wanted = (f.config as ChoiceConfig).multi ? c.labels : c.labels.slice(0, 1);
       for (const label of wanted) {
-        const item = await repos.choices.find(listKey, label);
+        const item = await this.findItem(listKey, label);
         if (item) {
           if (!info.matched.includes(item.key)) info.matched.push(item.key);
         } else if (open) {

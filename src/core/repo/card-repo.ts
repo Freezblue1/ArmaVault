@@ -113,13 +113,24 @@ export class CardRepo {
     return (await this.get(id))!;
   }
 
-  /** Replaces every value of a card inside `tx`, validating each field like `setField`, then re-indexes. */
+  /**
+   * Replaces every value of a card inside `tx`, validating each field like `setField`, then re-indexes.
+   * A value the card already holds for a field its type no longer shows (a deleted field) is kept as it is.
+   */
   async replaceData(id: string, data: CardData, tx: SqlDriver): Promise<void> {
-    const [row] = await tx.query<{ type_key: string }>(
-      'SELECT t.key AS type_key FROM card c JOIN card_type t ON t.id = c.card_type_id WHERE c.id = ? AND c.deleted_at IS NULL', [id],
+    const [row] = await tx.query<{ type_key: string; data: string }>(
+      'SELECT t.key AS type_key, c.data FROM card c JOIN card_type t ON t.id = c.card_type_id WHERE c.id = ? AND c.deleted_at IS NULL', [id],
     );
     if (!row) throw new Error(`Card not found: ${id}`);
-    const normalized = this.normalizeData(await this.types.get(row.type_key, tx), data);
+    const type = await this.types.get(row.type_key, tx);
+    const stored = JSON.parse(row.data) as CardData;
+    const kept: CardData = {};
+    const known: CardData = {};
+    for (const [key, value] of Object.entries(data)) {
+      if (!findField(type, key) && key in stored) kept[key] = stored[key]!;
+      else known[key] = value;
+    }
+    const normalized = { ...kept, ...this.normalizeData(type, known) };
     await tx.execute('UPDATE card SET data = ?, updated_at = ? WHERE id = ?', [JSON.stringify(normalized), this.clock(), id]);
     await this.reindex(tx, id);
   }

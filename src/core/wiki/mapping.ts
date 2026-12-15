@@ -1,5 +1,5 @@
 import type { FuzzyDate } from '../domain/types';
-import { toSI } from '../units/units';
+import { toSI, UNITS } from '../units/units';
 import type { Candidate, Labels, Origin, RowCandidate } from './candidates';
 import type { Entity } from './client';
 import { findTemplates, rawEntries, readEntries, stripMarkup } from './wikitext';
@@ -36,14 +36,20 @@ function numbers(raw: string, defaultUnit: string | null = null, only?: string[]
       if (!/\d/.test(r.value)) heading = r.value;
       continue;
     }
-    const unit = r.unit ?? defaultUnit;
+    let unit = r.unit ?? defaultUnit;
+    // The parameter's own unit wins over a same-spelled one of another kind: "eng1 kn = 8.8 kn" is kilonewtons, not knots.
+    if (r.unit && defaultUnit && UNITS[r.unit]?.quantity !== UNITS[defaultUnit]?.quantity) {
+      unit = r.unit.toLowerCase() === defaultUnit.toLowerCase() ? defaultUnit : null;
+    }
     if (!unit || (only && !only.includes(unit))) continue;
+    const quantity = UNITS[unit]?.quantity;
+    const q = quantity ? { quantity } : {};
     const note = [heading, r.note].filter(Boolean).join(' ');
     if (typeof r.value === 'number') {
-      out.push({ kind: 'number', si: toSI(r.value, unit), note, origin: 'wikipedia' });
+      out.push({ kind: 'number', si: toSI(r.value, unit), note, origin: 'wikipedia', ...q });
     } else if (r.value.max !== undefined) {
       const range = `(of ${fmt(r.value.min ?? r.value.max)}–${fmt(r.value.max)})`;
-      out.push({ kind: 'number', si: toSI(r.value.max, unit), note: note ? `${note} ${range}` : range, origin: 'wikipedia' });
+      out.push({ kind: 'number', si: toSI(r.value.max, unit), note: note ? `${note} ${range}` : range, origin: 'wikipedia', ...q });
     }
   }
   return out;
@@ -325,7 +331,10 @@ export const RULES: Rule[] = [
       if (!first) return [];
       const text = stripMarkup(first);
       if (/sea level/i.test(text)) return [{ kind: 'number', si: 0, note: 'sea level', origin: 'wikipedia' }];
-      return numbers(first).filter((n) => n.kind === 'number').slice(0, 1);
+      // "560 km/h at 6,000 m": the altitude follows "at"; a lone figure is taken only if it is a length.
+      const at = /\bat\s+([\d,]+(?:\.\d+)?)\s*(m|ft)\b/.exec(text);
+      if (at) return [{ kind: 'number', si: toSI(Number(at[1]!.replace(/,/g, '')), at[2]!), note: '', origin: 'wikipedia', quantity: 'length' }];
+      return numbers(first).filter((n) => n.kind === 'number' && n.quantity === 'length').slice(0, 1);
     },
   },
   { key: 'range', read: (c) => specNumber(c, 'range', [['km', 'km'], ['mi', 'mi']]) },

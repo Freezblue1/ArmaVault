@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import { renderApp } from './render';
 import { makeTestRepos } from '../../helpers/test-db';
@@ -10,6 +10,22 @@ describe('Settings → Choice lists', () => {
     expect(await screen.findByTestId('lists-row-manufacturers')).toHaveTextContent('Tank › Manufacturers');
     expect(screen.getByTestId('lists-row-roles_tank')).toHaveTextContent('Roles — Tank');
     expect(screen.getByTestId('lists-row-ammo_types')).toHaveTextContent('Built-in');
+  });
+
+  it('keeps what is typed next while the previous item is still being added', async () => {
+    const { user, repos } = await renderApp('/settings/lists/suspension');
+    // A slow disk: the add takes a moment, and the owner keeps typing meanwhile.
+    const addItem = repos.choices.addItem.bind(repos.choices);
+    vi.spyOn(repos.choices, 'addItem').mockImplementation(async (...args) => {
+      await new Promise((r) => setTimeout(r, 200));
+      return addItem(...args);
+    });
+    await user.click(await screen.findByTestId('add-item'));
+    const box = screen.getByTestId('add-item-input');
+    await user.type(box, 'Torsion bar{Enter}Chris');
+    await screen.findByTestId('item-row-torsion_bar');
+    await new Promise((r) => setTimeout(r, 50));
+    expect(box).toHaveValue('Chris');
   });
 
   it('adds, renames, reorders and colours items', async () => {

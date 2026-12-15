@@ -53,6 +53,14 @@ describe('WikiImporter.read', () => {
     expect(m.perCandidate[spec]!.choice!.created).toEqual(['Krupp']);
   });
 
+  it('matches Wikidata’s historical country names to the built-in nations', async () => {
+    const n = row(await plan({ typeKey: 'tank' }), 'nations')!;
+    for (const info of n.perCandidate) {
+      expect(info.choice!.created).toEqual([]);
+      expect(info.choice!.matched).toEqual(['de_1933']);
+    }
+  });
+
   it('refuses values for a closed list and lists them under Also', async () => {
     await repos.choices.setQuickAdd('suspension', false);
     const items = await repos.choices.items('suspension');

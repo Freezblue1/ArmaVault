@@ -114,7 +114,9 @@ export function ListEditorPage() {
         <form className="inline-form" onSubmit={(e) => {
           e.preventDefault();
           const label = newLabel;
-          void run(() => repos.choices.addItem(key, label)).then((ok) => { if (ok) setNewLabel(''); });
+          // Cleared now, so typing the next item while this one saves isn't wiped; a failed add gives it back.
+          setNewLabel('');
+          void run(() => repos.choices.addItem(key, label)).then((ok) => { if (!ok) setNewLabel((cur) => cur || label); });
         }}>
           <input className="input" data-testid="add-item-input" aria-label="New item" autoFocus placeholder="New item" value={newLabel} onChange={(e) => setNewLabel(e.target.value)} />
           <button type="submit" className="btn btn-primary" disabled={!newLabel.trim()}>Add</button>

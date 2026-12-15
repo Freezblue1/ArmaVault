@@ -1,9 +1,12 @@
 import type { PictureCandidate } from '../../core/wiki/importer';
 import { useWikiThumb } from './useWikiImport';
 
-/** Commons' own small copy of a picture: …/commons/a/ab/F.jpg → …/commons/thumb/a/ab/F.jpg/240px-F.jpg. */
-export function commonsThumb(url: string, width = 240): string | null {
-  const m = /^(https:\/\/upload\.wikimedia\.org\/wikipedia\/commons)\/([0-9a-f]\/[0-9a-f]{2})\/([^/?#]+)/.exec(url);
+/**
+ * Commons' own small copy of a picture, at one of Wikimedia's standard widths (250 px):
+ * …/commons/a/ab/F.jpg → …/commons/thumb/a/ab/F.jpg/250px-F.jpg; a scaled copy (…/thumb/a/ab/F.jpg/3840px-F.jpg) is resized.
+ */
+export function commonsThumb(url: string, width = 250): string | null {
+  const m = /^(https:\/\/(?:upload|thumb)\.wikimedia\.org\/wikipedia\/commons)\/(?:thumb\/)?([0-9a-f]\/[0-9a-f]{2})\/([^/?#]+)/.exec(url);
   return m ? `${m[1]}/thumb/${m[2]}/${m[3]}/${width}px-${m[3]}` : null;
 }
 

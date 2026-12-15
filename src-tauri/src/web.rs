@@ -10,8 +10,9 @@ use std::time::Duration;
 const MAX_BYTES: u64 = 25 * 1024 * 1024;
 const TIMEOUT: Duration = Duration::from_secs(20);
 
-/// Hosts the import may read from. Exact matches only.
-pub const ALLOWED_HOSTS: [&str; 4] = ["en.wikipedia.org", "www.wikidata.org", "commons.wikimedia.org", "upload.wikimedia.org"];
+/// Hosts the import may read from. Exact matches only. Wikimedia serves scaled pictures from thumb.wikimedia.org.
+pub const ALLOWED_HOSTS: [&str; 5] =
+    ["en.wikipedia.org", "www.wikidata.org", "commons.wikimedia.org", "upload.wikimedia.org", "thumb.wikimedia.org"];
 
 /// True for an HTTPS URL on one of the allowed hosts.
 pub fn allowed(url: &str) -> bool {
@@ -118,10 +119,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn allows_only_https_on_the_four_hosts() {
+    fn allows_only_https_on_the_five_hosts() {
         assert!(allowed("https://en.wikipedia.org/w/api.php?x=1"));
         assert!(allowed("https://www.wikidata.org/wiki/Special:EntityData/Q1.json"));
         assert!(allowed("https://upload.wikimedia.org/a.jpg"));
+        assert!(allowed("https://thumb.wikimedia.org/wikipedia/commons/thumb/4/44/A.jpg/250px-A.jpg"));
         assert!(!allowed("http://en.wikipedia.org/w/api.php"));
         assert!(!allowed("https://evil.example/"));
         assert!(!allowed("https://en.wikipedia.org.evil.example/"));

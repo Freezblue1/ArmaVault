@@ -113,4 +113,25 @@ describe('WikiImporter.apply', () => {
     expect(res.pictures).toEqual([{ file: missing.file, ok: false }]);
     expect((await repos.cards.get(res.cardId))!.data.combat_weight).toBeDefined();
   });
+
+  it('imports into a card that still holds a deleted field’s value, keeping that value', async () => {
+    const extra = await repos.typeEdit.addSection('tank', 'Extra');
+    const field = await repos.typeEdit.addField(extra.key, { label: 'Hull number', kind: 'text', config: {} });
+    const card = await repos.cards.create({ typeKey: 'tank', name: 'Tiger II', data: { [field.key]: { v: 'H-1' } } });
+    await repos.typeEdit.deleteField(field.id);
+    const p = await plan({ cardId: card.id });
+    await repos.wiki.apply(p, allTicked(p));
+    const after = (await repos.cards.get(card.id))!.data;
+    expect(after.combat_weight).toBeDefined();
+    expect(after[field.key]).toEqual({ v: 'H-1' });
+  });
+
+  it('re-imports from the article the import itself cited, not another one the owner cited first', async () => {
+    const card = await repos.cards.create({ typeKey: 'tank', name: 'Tiger II', data: { crew: { v: 5 } } });
+    const other = await repos.sources.create({ kind: 'website', title: 'Tiger I', url: 'https://en.wikipedia.org/wiki/Tiger_I' });
+    await repos.cards.setCitations(card.id, { field: 'crew' }, [{ sourceId: other.id }]);
+    const p = await plan({ cardId: card.id });
+    await repos.wiki.apply(p, allTicked(p));
+    expect(await repos.wiki.citedArticle(card.id)).toBe('https://en.wikipedia.org/wiki/Tiger_II');
+  });
 });
