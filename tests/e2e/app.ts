@@ -44,14 +44,28 @@ function exited(proc: ChildProcess): Promise<void> {
   return proc.exitCode !== null ? Promise.resolve() : new Promise((r) => proc.once('exit', () => r()));
 }
 
+export type LaunchOptions = {
+  libraryDir?: string;
+  /** Replaces the save dialog for PNG exports. */
+  exportPath?: string;
+  /** A folder of saved Wikipedia responses (index.json); the debug app then answers web_get from it only. */
+  webFixtures?: string;
+  /** Per-PC settings folder (library-location.json); defaults to `<root>/appdata`, never the real one. */
+  appData?: string;
+  /** Paths the save / open / folder dialogs answer with. */
+  pickSave?: string;
+  pickOpen?: string;
+  pickFolder?: string;
+};
+
 /**
- * Starts the debug app with its own library folder and WebView2 profile, then connects
- * Playwright over the DevTools protocol. `exportPath` replaces the save dialog for exports.
+ * Starts the debug app with its own library folder, settings folder and WebView2 profile, then
+ * connects Playwright over the DevTools protocol.
  */
-/** `webFixtures`: a folder of saved Wikipedia responses (index.json); the debug app then answers web_get from it only. */
-export async function launchApp(opts: { libraryDir?: string; exportPath?: string; webFixtures?: string } = {}): Promise<AppHandle> {
+export async function launchApp(opts: LaunchOptions = {}): Promise<AppHandle> {
   const root = opts.libraryDir ? resolve(opts.libraryDir, '..') : mkdtempSync(join(tmpdir(), 'armory-e2e-'));
   const libraryDir = opts.libraryDir ?? join(root, 'library');
+  const appData = opts.appData ?? join(root, 'appdata');
   const webviewDir = join(root, 'webview');
   mkdirSync(libraryDir, { recursive: true });
   const port = await freePort();
@@ -59,7 +73,11 @@ export async function launchApp(opts: { libraryDir?: string; exportPath?: string
     env: {
       ...process.env,
       ARMORY_LIBRARY_DIR: libraryDir,
+      ARMORY_APPDATA_DIR: appData,
       ...(opts.exportPath ? { ARMORY_EXPORT_PATH: opts.exportPath } : {}),
+      ...(opts.pickSave ? { ARMORY_PICK_SAVE: opts.pickSave } : {}),
+      ...(opts.pickOpen ? { ARMORY_PICK_OPEN: opts.pickOpen } : {}),
+      ...(opts.pickFolder ? { ARMORY_PICK_FOLDER: opts.pickFolder } : {}),
       ...(opts.webFixtures ? { ARMORY_WEB_FIXTURES: opts.webFixtures } : {}),
       WEBVIEW2_USER_DATA_FOLDER: webviewDir,
       WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`,
@@ -95,7 +113,7 @@ export async function launchApp(opts: { libraryDir?: string; exportPath?: string
       close,
       restart: async () => {
         await close();
-        return launchApp({ libraryDir, ...(opts.exportPath ? { exportPath: opts.exportPath } : {}) });
+        return launchApp({ ...opts, libraryDir, appData });
       },
     };
     return handle;

@@ -1,6 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
-import { save } from '@tauri-apps/plugin-dialog';
 import { openUrl } from '@tauri-apps/plugin-opener';
 import type { PlatformServices } from '../../ui/services';
 
@@ -27,8 +26,7 @@ export function createTauriServices(): PlatformServices {
       };
     },
     async saveFile(bytes, defaultName) {
-      const forced = await invoke<string | null>('export_path_override');
-      const path = forced ?? (await save({ defaultPath: defaultName, filters: [{ name: 'PNG image', extensions: ['png'] }] }));
+      const path = await invoke<string | null>('pick_save', { defaultName, filter: 'png' });
       if (!path) return null;
       await invoke('fs_write_bytes', bytes, { headers: { 'x-path': encodeURIComponent(path) } });
       return path;

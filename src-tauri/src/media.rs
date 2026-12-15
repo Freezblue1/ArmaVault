@@ -311,23 +311,18 @@ pub async fn media_remove(app: tauri::AppHandle, sha256: String, ext: String) ->
 }
 
 /// Writes an export the person chose a place for in the save dialog (path in the `x-path` header).
+/// Only a path picked in this session's save dialog is accepted.
 #[tauri::command]
-pub async fn fs_write_bytes(request: tauri::ipc::Request<'_>) -> Result<(), String> {
+pub async fn fs_write_bytes(grants: tauri::State<'_, crate::library::Grants>, request: tauri::ipc::Request<'_>) -> Result<(), String> {
     let path = request
         .headers()
         .get("x-path")
         .and_then(|v| v.to_str().ok())
         .and_then(percent_decode)
         .ok_or("Missing x-path header")?;
+    grants.check(Path::new(&path))?;
     let data = raw_body(&request)?;
     blocking(move || write_atomic(Path::new(&path), &data, false)).await
-}
-
-/// E2E only: with the test library override set, the export path comes from `ARMORY_EXPORT_PATH`.
-#[tauri::command]
-pub fn export_path_override() -> Option<String> {
-    let set = |k: &str| std::env::var(k).ok().filter(|v| !v.trim().is_empty());
-    set("ARMORY_LIBRARY_DIR").and(set("ARMORY_EXPORT_PATH"))
 }
 
 fn content_type(rel: &str) -> &'static str {

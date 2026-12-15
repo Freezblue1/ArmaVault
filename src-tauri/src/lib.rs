@@ -1,5 +1,6 @@
 mod db;
 mod fs;
+mod library;
 mod media;
 mod web;
 
@@ -17,6 +18,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .register_asynchronous_uri_scheme_protocol("media", media::serve)
         .manage(db::DbState(Mutex::new(None)))
+        .manage(library::Grants::default())
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
                 // Let the page flush unsaved edits; it destroys the window when done.
@@ -46,9 +48,20 @@ pub fn run() {
             media::media_list,
             media::media_remove,
             media::fs_write_bytes,
-            media::export_path_override,
             media::media_open,
             web::web_get,
+            library::pick_save,
+            library::pick_open,
+            library::pick_folder,
+            library::config_read,
+            library::config_set_backup,
+            library::config_set_backup_folder,
+            library::config_set_backup_error,
+            library::library_previous,
+            library::library_delete_previous,
+            library::library_info,
+            library::library_switch,
+            library::app_restart,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Armory Codex");

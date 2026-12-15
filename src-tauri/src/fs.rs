@@ -1,7 +1,6 @@
 //! Minimal file operations the core's FileSystem port needs, plus the library folder.
 
 use std::path::PathBuf;
-use tauri::Manager;
 
 pub fn list_dir(path: &str) -> Result<Vec<String>, String> {
     let p = PathBuf::from(path);
@@ -27,12 +26,9 @@ pub fn mkdirp(path: &str) -> Result<(), String> {
     std::fs::create_dir_all(path).map_err(|e| e.to_string())
 }
 
-/// The library folder: `ARMORY_LIBRARY_DIR` when set (tests), else `<app data>/library`.
+/// The library folder for this run (see `library::resolved`).
 pub fn resolve_library_dir<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Result<PathBuf, String> {
-    Ok(match std::env::var("ARMORY_LIBRARY_DIR") {
-        Ok(v) if !v.trim().is_empty() => PathBuf::from(v),
-        _ => app.path().app_data_dir().map_err(|e| e.to_string())?.join("library"),
-    })
+    Ok(crate::library::resolved(app)?.dir.clone())
 }
 
 #[tauri::command(async)]
