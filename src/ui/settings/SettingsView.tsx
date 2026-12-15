@@ -6,6 +6,7 @@ import { useRepos } from '../repo-context';
 import { RelationTypes } from './RelationTypes';
 import { UnitsSettings } from './UnitsSettings';
 import { AppearanceSettings } from './AppearanceSettings';
+import { LibrarySection } from './LibrarySection';
 
 export function SettingsView() {
   const repos = useRepos();
@@ -32,6 +33,8 @@ export function SettingsView() {
   return (
     <div className="settings">
       <h1 className="library-title">Settings</h1>
+
+      <LibrarySection />
 
       <section className="settings-section" aria-labelledby="types-title">
         <h2 id="types-title">Card types and choice lists</h2>

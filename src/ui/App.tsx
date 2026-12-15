@@ -23,6 +23,7 @@ import { WikiImportPage } from './wiki/WikiImportPage';
 import { TrashPage } from './trash/TrashPage';
 import { ServicesProvider, type PlatformServices } from './services';
 import { useThemeSync } from './theme';
+import { StartupNotices } from './settings/LibrarySection';
 
 export function AppProviders(props: { repos: Repositories; services?: PlatformServices; children: ReactNode }) {
   const [client] = useState(
@@ -52,6 +53,7 @@ function Shell() {
         </main>
       </div>
       <QuickSearch />
+      <StartupNotices />
     </ToastProvider>
   );
 }
