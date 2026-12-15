@@ -66,7 +66,7 @@ describe('linked labels', () => {
     expect(resolveLabel(type, { ...data, armor: { v: [(data.armor!.v as unknown[])[1]] } }, { kind: 'linked', path: 'armor.thickness', rowKey: 'armor:r1' }, ctx)).toEqual(gone);
     expect(resolveLabel(type, { ...data, combat_weight: { v: null, cites: [{ sourceId: 's' }] } }, { kind: 'linked', path: 'combat_weight' }, ctx)).toEqual(gone);
     expect(resolveLabel(type, data, { kind: 'linked', path: 'no_such_field' }, ctx)).toEqual(gone);
-    expect(resolveLabel(type, data, { kind: 'linked', path: 'armor.effective', rowKey: 'armor:r2' }, ctx)).toEqual(gone); // no angle
+    expect(resolveLabel(type, data, { kind: 'linked', path: 'armor.effective', rowKey: 'armor:r2' }, ctx)).toEqual({ text: '—', broken: false }); // no angle yet
     expect(resolveLabel(type, data, { kind: 'linked', path: 'armor.thickness' }, ctx)).toEqual(gone); // cell without row
   });
 });

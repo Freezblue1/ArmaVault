@@ -146,7 +146,7 @@ export function Viewer(props: {
     await invalidateCards(client);
   };
   const remove = async () => {
-    const { wasCover } = await repos.media.remove(image.id);
+    const removed = await repos.media.remove(image.id);
     if (props.images.length <= 1) props.onClose();
     else props.onIndex(Math.min(props.index, props.images.length - 2));
     await invalidateCards(client);
@@ -155,8 +155,7 @@ export function Viewer(props: {
       message: `Removed ${image.caption ? `“${image.caption}”` : 'the image'}.`,
       actionLabel: 'Undo',
       onAction: async () => {
-        await repos.media.restore(image.id);
-        if (wasCover) await repos.media.setCover(props.cardId, image.id);
+        await repos.media.undoRemove(image.id, removed);
         await invalidateCards(client);
         await invalidateSources(client);
       },

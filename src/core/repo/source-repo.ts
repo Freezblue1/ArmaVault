@@ -1,7 +1,9 @@
 import type { SqlDriver, SqlValue } from '../db/driver';
 import type { Clock, IdGen } from '../ids';
 import { foldText } from '../text';
-import { fieldPathLabel } from './card-repo';
+import { fieldPathLabel, type CardRepo } from './card-repo';
+import type { CitePath } from '../citations/cites';
+import type { Card, Citation } from '../domain/types';
 import type { CardTypeRepo } from './card-type-repo';
 
 export const SOURCE_KINDS = ['book', 'website', 'video', 'document'] as const;
@@ -54,9 +56,11 @@ const escapeLike = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
 const text = (s: string | null | undefined): string | null => (typeof s === 'string' && s.trim() ? s.trim() : null);
 
 /** Field and text citations on live cards. */
-const FIELD_USES = `SELECT ci.source_id FROM citation_index ci JOIN card c ON c.id = ci.card_id AND c.deleted_at IS NULL`;
+/** One row per place (field, cell or text) on a live card, as the Cited by list shows them. */
+const FIELD_USES = `SELECT DISTINCT ci.source_id, ci.card_id, ci.path, ci.row_key, ci.location FROM citation_index ci
+                      JOIN card c ON c.id = ci.card_id AND c.deleted_at IS NULL`;
 /** Live images on live cards that name a source. */
-const IMAGE_USES = `SELECT m.source_id FROM card_media m JOIN card c ON c.id = m.card_id AND c.deleted_at IS NULL
+const IMAGE_USES = `SELECT m.source_id, m.card_id, 'image', m.id, 'image' FROM card_media m JOIN card c ON c.id = m.card_id AND c.deleted_at IS NULL
                      WHERE m.deleted_at IS NULL AND m.source_id IS NOT NULL`;
 
 /** Books, websites, videos and documents that card values cite (Phase 5 design §8). */
@@ -66,7 +70,18 @@ export class SourceRepo {
     private readonly types: CardTypeRepo,
     private readonly ids: IdGen,
     private readonly clock: Clock,
+    private readonly cards?: CardRepo,
   ) {}
+
+  /**
+   * Creates a source and cites it on a card in one transaction (Round D §8.10): if the citation
+   * can't be saved, the new source isn't kept either. `cites` builds the spot's full list.
+   */
+  async createAndCite(cardId: string, at: CitePath, input: SourceInput, cites: (sourceId: string) => Citation[]): Promise<Card> {
+    if (!this.cards) throw new Error('createAndCite needs the card repository');
+    this.clean(input);
+    return this.cards.setCitations(cardId, at, async (tx) => cites((await this.create(input, tx)).id));
+  }
 
   private clean(input: SourceInput): Omit<Source, 'id' | 'deleted'> {
     if (!SOURCE_KINDS.includes(input.kind)) throw new Error(`Unknown source kind: ${String(input.kind)}`);

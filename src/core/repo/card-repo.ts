@@ -212,18 +212,23 @@ export class CardRepo {
     return (await this.get(id))!;
   }
 
-  /** Replaces the citations on a field or a table cell; an empty list removes them. */
-  async setCitations(cardId: string, at: CitePath, cites: Citation[]): Promise<Card> {
+  /**
+   * Replaces the citations on a field or a table cell; an empty list removes them. `cites` may be
+   * built inside the transaction (from a source created in it), so a failed save leaves nothing.
+   */
+  async setCitations(cardId: string, at: CitePath, cites: Citation[] | ((tx: SqlDriver) => Promise<Citation[]>)): Promise<Card> {
     const card = await this.requireLive(cardId);
     const type = await this.types.get(card.typeKey);
     const def = findField(type, at.field);
     if (!def) throw new FieldValueError(at.field, 'unknown field');
     if (def.kind === 'computed') throw new FieldValueError(at.field, 'is computed and cannot be cited');
-    const clean: Citation[] = cites.map((c) => {
+    const check = (list: Citation[]): Citation[] => list.map((c) => {
       if (!c || typeof c.sourceId !== 'string' || !c.sourceId) throw new FieldValueError(at.field, 'citation without a source');
       return c;
     });
+    if (Array.isArray(cites)) check(cites);
     await this.db.transaction(async (tx) => {
+      const clean = check(Array.isArray(cites) ? cites : await cites(tx));
       const [row] = await tx.query<{ data: string }>('SELECT data FROM card WHERE id = ?', [cardId]);
       const data = JSON.parse(row!.data) as CardData;
       const withCites = (fv: FieldValue | undefined): FieldValue | undefined => {

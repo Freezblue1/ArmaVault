@@ -57,6 +57,8 @@ const IMAGE_SELECT = `SELECT m.id, m.media_id, m.caption, m.credit, m.date, m.li
 const text = (s: string | null | undefined): string | null => (typeof s === 'string' && s.trim() ? s.trim() : null);
 
 /** Galleries, covers and annotations (Phase 5 design §6.1). */
+export type Removed = { wasCover: boolean; coverAfter: string | null };
+
 export class MediaRepo {
   /**
    * Imports run side by side (decoding is the slow part); cleanup runs alone, after the imports in
@@ -251,8 +253,11 @@ export class MediaRepo {
     });
   }
 
-  /** Soft-deletes; a removed cover passes to the next image (or the one before, or none). */
-  async remove(id: string): Promise<{ wasCover: boolean }> {
+  /**
+   * Soft-deletes; a removed cover passes to the next image (or the one before, or none).
+   * `coverAfter` is the cover the removal left, for `undoRemove`.
+   */
+  async remove(id: string): Promise<Removed> {
     return this.db.transaction(async (tx) => {
       const me = await this.entry(id, tx);
       const now = this.clock();
@@ -266,8 +271,24 @@ export class MediaRepo {
           [me.card_id, me.sort, me.sort],
         );
         await tx.execute('UPDATE card SET cover_media_id = ? WHERE id = ?', [next?.id ?? null, me.card_id]);
+        return { wasCover, coverAfter: next?.id ?? null };
       }
-      return { wasCover };
+      return { wasCover, coverAfter: card?.cover_media_id ?? null };
+    });
+  }
+
+  /**
+   * Undo for `remove`: brings the image back and, if it was the cover, makes it the cover again
+   * only while the cover is still the one the removal left (a cover picked since stays).
+   */
+  async undoRemove(id: string, removed: Removed): Promise<void> {
+    await this.db.transaction(async (tx) => {
+      const me = await this.entry(id, tx);
+      await tx.execute('UPDATE card_media SET deleted_at = NULL, updated_at = ? WHERE id = ?', [this.clock(), id]);
+      if (removed.wasCover) {
+        await tx.execute('UPDATE card SET cover_media_id = ? WHERE id = ? AND cover_media_id IS ?', [id, me.card_id, removed.coverAfter]);
+      }
+      await this.coverIfNone(tx, me.card_id, id);
     });
   }
 

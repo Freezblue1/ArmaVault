@@ -85,10 +85,11 @@ export function createRepositories(db: SqlDriver, opts: { ids?: IdGen; clock?: C
   const cardTypes = new CardTypeRepo(db);
   const library = new LibraryRepo(db, cardTypes, covers);
   const settings = new SettingsRepo(db, clock);
+  const cards = new CardRepo(db, cardTypes, ids, clock, covers);
   const repos: Repositories = {
     cardTypes,
     choices: new ChoiceRepo(db, ids, clock, cardTypes),
-    cards: new CardRepo(db, cardTypes, ids, clock, covers),
+    cards,
     library,
     tags: new TagRepo(db, ids, clock),
     collections: new CollectionRepo(db, ids, clock),
@@ -97,7 +98,7 @@ export function createRepositories(db: SqlDriver, opts: { ids?: IdGen; clock?: C
     relations: new RelationRepo(db, ids, clock),
     graph: new GraphRepo(db, ids, clock, covers),
     timeline: new TimelineRepo(db, library, clock),
-    sources: new SourceRepo(db, cardTypes, ids, clock),
+    sources: new SourceRepo(db, cardTypes, ids, clock, cards),
     media,
     settings,
     comparisons: new ComparisonRepo(db, ids, clock),

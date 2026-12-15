@@ -6,7 +6,8 @@ import { FieldCites } from '../citations/citations';
 
 export function isFieldEmpty(f: FieldDef, card: Card): boolean {
   if (f.kind === 'computed') return computedValue(f, card.data) === null;
-  return card.data[f.key] === undefined;
+  const v = card.data[f.key]?.v;
+  return v === undefined || v === null; // a citation alone doesn't fill a field
 }
 
 export function Section(props: {

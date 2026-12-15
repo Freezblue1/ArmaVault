@@ -12,6 +12,7 @@ export function SettingsView() {
   const repos = useRepos();
   const client = useQueryClient();
   const samples = useQuery({ queryKey: ['cards', 'sampleCount'], queryFn: () => repos.maintenance.countSamples() });
+  const ownPictures = useQuery({ queryKey: ['cards', 'sampleImpact'], queryFn: () => repos.maintenance.sampleImpact() }).data?.ownPictures ?? 0;
   const count = samples.data ?? 0;
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -88,7 +89,9 @@ export function SettingsView() {
         <div className="overlay">
           <div className="dialog" role="alertdialog" aria-label="Delete sample data">
             <h2 className="dialog-title">Delete sample data?</h2>
-            <p>This permanently deletes the {count} sample cards (vehicles, guns, engines and battles). It cannot be undone. Your own cards are not touched. Relations you added to sample cards are removed too.</p>
+            <p>This permanently deletes the {count} sample cards (vehicles, guns, engines and battles). It cannot be undone. Your own cards are not touched. Relations you added to sample cards are removed too{ownPictures > 0
+              ? <>…and {ownPictures} {ownPictures === 1 ? 'picture' : 'pictures'} you added to sample cards.</>
+              : '.'}</p>
             <div className="dialog-actions">
               <button type="button" className="btn" onClick={() => setConfirming(false)}>Cancel</button>
               <button type="button" className="btn btn-primary" data-testid="confirm-delete-samples"

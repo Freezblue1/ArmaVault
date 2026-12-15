@@ -20,6 +20,14 @@ export class MaintenanceRepo {
     return loadSamples(this.repos(), this.db);
   }
 
+  /** What "Delete sample data" removes: the sample cards, and pictures the owner added to them. */
+  async sampleImpact(): Promise<{ cards: number; ownPictures: number }> {
+    const [row] = await this.db.query<{ n: number }>(
+      `SELECT COUNT(*) AS n FROM card_media m JOIN card c ON c.id = m.card_id AND c.is_sample = 1 WHERE m.is_sample = 0`,
+    );
+    return { cards: await countSamples(this.db), ownPictures: row?.n ?? 0 };
+  }
+
   deleteSamples(): Promise<{ deleted: number }> {
     return deleteSamples(this.db, this.types);
   }

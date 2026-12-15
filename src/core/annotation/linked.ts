@@ -49,7 +49,8 @@ export function linkTargets(type: CardType, data: CardData, ctx: LabelContext): 
 
 /**
  * The text a label shows now, read from the card as it is (never cached). A field, row or value
- * that no longer exists gives "—", marked broken.
+ * that no longer exists gives "—", marked broken; a calculated value whose inputs are empty gives
+ * "—" unmarked.
  */
 export function resolveLabel(type: CardType, data: CardData, text: LabelText, ctx: LabelContext): ResolvedLabel {
   if (text.kind === 'free') return { text: text.text, broken: false };
@@ -77,6 +78,8 @@ export function resolveLabel(type: CardType, data: CardData, text: LabelText, ct
     let shown: string | null;
     if (col.kind === 'computed') {
       shown = formatComputedValue(col, row ? computeRowValue(col, row, data) : computeCardValues(type, data)[col.key], ctx);
+      // Empty inputs: the value exists, it just has nothing to show yet.
+      if (shown === null) return { text: `${text.prefix ?? ''}—`, broken: false };
     } else {
       const fv = values[col.key];
       shown = formatFieldValue(type, col, isFieldValue(fv) ? fv : undefined, ctx);

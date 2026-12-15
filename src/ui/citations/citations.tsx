@@ -4,7 +4,7 @@ import { Link } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { citeKey, type CitePath } from '../../core/citations/cites';
 import type { Citation, FieldValue } from '../../core/domain/types';
-import type { SourceKind } from '../../core/repo';
+import type { SourceInput, SourceKind } from '../../core/repo';
 import { pendingSaves } from '../pending-saves';
 import { qk } from '../queries';
 import { useRepos } from '../repo-context';
@@ -55,6 +55,8 @@ export function CitePopover(props: {
   cites: Citation[];
   single?: boolean;
   onSave: (cites: Citation[]) => Promise<void>;
+  /** Saves with a source still to be created, in one step, so a failed save leaves no source behind. */
+  onSaveNew?: (draft: SourceInput, cites: (sourceId: string) => Citation[]) => Promise<void>;
   onClose: () => void;
 }) {
   const repos = useRepos();
@@ -112,19 +114,16 @@ export function CitePopover(props: {
 
   const save = async () => {
     if (!picked) return;
-    try {
-      let sourceId: string;
-      if ('draft' in picked) {
-        sourceId = (await repos.sources.create(picked.draft)).id;
-      } else {
-        sourceId = picked.existing;
-      }
+    const build = (sourceId: string): Citation[] => {
       const c: Citation = { sourceId };
       if (needsPage(kind) && page.trim()) c.page = page.trim();
       if (kind === 'video' && timestamp.trim()) c.timestamp = timestamp.trim();
       if (note.trim()) c.note = note.trim();
-      const next = props.single ? [c] : editing === null ? [...props.cites, c] : props.cites.map((x, i) => (i === editing ? c : x));
-      await props.onSave(next);
+      return props.single ? [c] : editing === null ? [...props.cites, c] : props.cites.map((x, i) => (i === editing ? c : x));
+    };
+    try {
+      if ('draft' in picked && props.onSaveNew) await props.onSaveNew(picked.draft, build);
+      else await props.onSave(build('draft' in picked ? (await repos.sources.create(picked.draft)).id : picked.existing));
       props.onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -190,10 +189,17 @@ export function CitePopover(props: {
 export function useSetCitations(cardId: string) {
   const repos = useRepos();
   const client = useQueryClient();
-  return async (at: CitePath, cites: Citation[]) => {
-    const card = await pendingSaves.track(repos.cards.setCitations(cardId, at, cites));
-    client.setQueryData(qk.card(cardId), card);
-    await invalidateSources(client);
+  return {
+    save: async (at: CitePath, cites: Citation[]) => {
+      const card = await pendingSaves.track(repos.cards.setCitations(cardId, at, cites));
+      client.setQueryData(qk.card(cardId), card);
+      await invalidateSources(client);
+    },
+    saveNew: async (at: CitePath, draft: SourceInput, cites: (sourceId: string) => Citation[]) => {
+      const card = await pendingSaves.track(repos.sources.createAndCite(cardId, at, draft, cites));
+      client.setQueryData(qk.card(cardId), card);
+      await invalidateSources(client);
+    },
   };
 }
 
@@ -223,7 +229,7 @@ export function FieldCites(props: {
       </button>
       {open && (
         <CitePopover title={props.label} cites={props.cites ?? []} onClose={() => setOpen(false)}
-          onSave={(cites) => setCitations(props.at, cites)} />
+          onSave={(cites) => setCitations.save(props.at, cites)} onSaveNew={(draft, cites) => setCitations.saveNew(props.at, draft, cites)} />
       )}
     </span>
   );

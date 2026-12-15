@@ -29,6 +29,7 @@ export function useAnnotation(imageId: string, initial: AnnotationShape[]) {
   const latest = useRef(initial);
   const dirty = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [saveFailed, setSaveFailed] = useState(false);
 
   const saveNow = useCallback(() => {
     if (timer.current) clearTimeout(timer.current);
@@ -39,9 +40,19 @@ export function useAnnotation(imageId: string, initial: AnnotationShape[]) {
     client.setQueryData(annotationKey(imageId), shapes);
     void pendingSaves.track((async () => {
       await repos.media.saveAnnotation(imageId, shapes);
+      setSaveFailed(false);
       await invalidateCards(client);
-    })()).catch(() => undefined);
+    })()).catch(() => {
+      // Keep the drawing as unsaved: the next change, Try again or closing saves it again.
+      if (latest.current === shapes) dirty.current = true;
+      setSaveFailed(true);
+    });
   }, [imageId, repos, client]);
+
+  const retry = useCallback(() => {
+    dirty.current = true;
+    saveNow();
+  }, [saveNow]);
 
   useEffect(() => pendingSaves.onFlush(saveNow), [saveNow]);
   useEffect(() => () => saveNow(), [saveNow]);
@@ -81,5 +92,5 @@ export function useAnnotation(imageId: string, initial: AnnotationShape[]) {
     });
   }, [changed]);
 
-  return { shapes: h.present, commit, undo, redo, canUndo: h.past.length > 0, canRedo: h.future.length > 0 };
+  return { shapes: h.present, commit, undo, redo, canUndo: h.past.length > 0, canRedo: h.future.length > 0, saveFailed, retry };
 }

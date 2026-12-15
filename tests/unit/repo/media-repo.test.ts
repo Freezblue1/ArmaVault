@@ -92,7 +92,7 @@ describe('galleries', () => {
     const shapes: AnnotationShape[] = [{ id: 's1', type: 'number', x: 5, y: 5, n: 1, color: 'alert' }];
     await repos.media.saveAnnotation(a.id, shapes);
 
-    expect(await repos.media.remove(a.id)).toEqual({ wasCover: true });
+    expect(await repos.media.remove(a.id)).toMatchObject({ wasCover: true });
     expect(await cover(repos, card.id)).toBe(b.id);
     const again = await repos.media.add(card.id, { bytes });
     expect(again).toMatchObject({ id: a.id, caption: 'Side view', credit: 'Bundesarchiv', date: { y: 1944 }, isCover: false, annotated: true });
@@ -113,7 +113,7 @@ describe('galleries', () => {
     expect(await cover(repos, card.id)).toBe(c.id);
     await repos.media.remove(a.id);
     await repos.media.remove(b.id);
-    expect(await repos.media.remove(c.id)).toEqual({ wasCover: true });
+    expect(await repos.media.remove(c.id)).toMatchObject({ wasCover: true });
     expect((await repos.cards.get(card.id))!.cover).toBeNull();
     await repos.media.setCover(card.id, null);
     await expect(repos.media.setCover(card.id, 'nope')).rejects.toThrow();

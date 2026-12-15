@@ -68,7 +68,7 @@ function EditorBody(props: { cardId: string; cardName: string; image: CardImage;
   const { width: W, height: H } = image;
   const services = useServices();
   const label = useLabelSource(props.cardId);
-  const { shapes, commit, undo, redo, canUndo, canRedo } = useAnnotation(image.id, props.initial);
+  const { shapes, commit, undo, redo, canUndo, canRedo, saveFailed, retry } = useAnnotation(image.id, props.initial);
   const [tool, setTool] = useState<Tool>('select');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [color, setColor] = useState<AnnotationColor>('alert');
@@ -335,6 +335,12 @@ function EditorBody(props: { cardId: string; cardName: string; image: CardImage;
           </button>
           <button type="button" className="btn btn-primary" data-testid="annot-done" onClick={onClose}>Done</button>
         </div>
+        {saveFailed && (
+          <p className="field-error annot-save-error" role="alert" data-testid="annot-save-error">
+            Couldn’t save the drawing.{' '}
+            <button type="button" className="btn btn-quiet" onClick={retry}>Try again</button>
+          </p>
+        )}
         <div className="annot-body">
           <div className={`annot-stage tool-${tool}${space ? ' panning' : ''}`} ref={stageRef}>
             <div className="annot-world" style={{ transform: `translate(${view.tx}px, ${view.ty}px) scale(${view.s})` }}>
