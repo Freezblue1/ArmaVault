@@ -23,6 +23,7 @@ import { WikiImporter } from '../wiki/importer';
 import { TrashRepo } from '../trash/trash-repo';
 import { ExclusiveLock } from '../library/lock';
 import { BackupService } from '../library/backup';
+import { LibraryOps } from '../library/restore';
 import type { LibraryHost } from '../library/host';
 
 export { CardRepo, fieldPathLabel, type ListCardsOptions, type RefLink } from './card-repo';
@@ -44,6 +45,8 @@ export { TypeEditRepo, COMMON_SECTIONS } from './type-edit-repo';
 export { WikiImporter, type ImportPlan, type PlanRow, type Target, type PictureCandidate, type ChoiceInfo, type LinkInfo } from '../wiki/importer';
 export { ComparisonRepo, MAX_COMPARED, type Comparison } from './comparison-repo';
 export { BackupService, backupName, isAutoBackupName, planAutoBackup, localDay } from '../library/backup';
+export { LibraryOps, type RestoreCheck } from '../library/restore';
+export { isSyncedPath } from '../library/synced';
 export type { LibraryHost, LibraryConfig, LibraryInfo, BackupManifest, BackupEvery, BackupProblem, PreviousFolder, Progress } from '../library/host';
 export { TrashRepo, type TrashImpact, type TrashItem, type TrashKind, type TrashFilter, type TrashRef, type TrashGroup } from '../trash/trash-repo';
 export { TimelineRepo, TIMELINE_LIMIT, NOT_SET_KEY, type TimelineBar, type TimelineBand, type TimelineGroup, type TimelineGroupBy, type TimelineData } from './timeline-repo';
@@ -70,6 +73,7 @@ export interface Repositories {
   /** Held by backups; Delete forever, Empty Trash and media cleanup wait for it. */
   maintenanceLock: ExclusiveLock;
   backup: BackupService;
+  libraryOps: LibraryOps;
 }
 
 export function createRepositories(db: SqlDriver, opts: { ids?: IdGen; clock?: Clock; media?: MediaStore; web?: WebFetcher; host?: LibraryHost | null } = {}): Repositories {
@@ -102,6 +106,7 @@ export function createRepositories(db: SqlDriver, opts: { ids?: IdGen; clock?: C
     trash: new TrashRepo(db, cardTypes, opts.media ?? NO_MEDIA, clock, media, maintenanceLock),
     maintenanceLock,
     backup: new BackupService(db, opts.host ?? null, maintenanceLock, settings, clock),
+    libraryOps: new LibraryOps(db, opts.host ?? null, maintenanceLock, clock),
   };
   return repos;
 }
