@@ -1,7 +1,7 @@
 # Phase 6, Round D — Backup, Trash, library location, installer, Phase 5 leftovers — Design
 
 Date: 2026-12-15
-Status: draft for the owner's approval (builder check done 2026-12-15; its three questions settled as the builder's calls in §5.1, §6.1, §6.3)
+Status: approved by the owner 2026-12-15 (builder check done the same day; its three questions settled as the builder's calls in §5.1, §6.1, §6.3)
 Parent design: `2026-12-02-armory-codex-design.md` (§6.2 storage location and snapshots, §6.3 soft
 delete and "Purge only from Trash (phase 6)", §10 phase 6 scope)
 
