@@ -3,8 +3,9 @@
 A personal desktop knowledge base for tanks and military aircraft. Each vehicle is a card with
 structured data and free notes; cards link to the guns, engines and conflicts they share.
 
-Status: Phase 6 of six in progress — Round A (comparison, units, light and dark theme), Round B (custom
-types, fields, choice lists) and Round C (import from Wikipedia and Wikidata) are done; backup and the Trash follow. To try it with data, open **Settings → Load sample
+Status: Phase 6 of six done (0.6.0) — comparison, units and theme; custom types, fields and choice
+lists; import from Wikipedia and Wikidata; backup, the Trash, moving the library and a Windows
+installer. To try it with data, open **Settings → Load sample
 data**; **Delete sample data** removes them again. If search results ever look out of date, **Settings →
 Rebuild search index**. See [CHANGELOG.md](CHANGELOG.md) and the
 [design](docs/superpowers/specs/2026-12-02-armory-codex-design.md).

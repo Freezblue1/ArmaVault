@@ -3,7 +3,58 @@
 All notable changes to Armory Codex are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased] — Phase 6: Comparison, custom types and more
+## [Unreleased]
+
+## [0.6.0] - 2026-12-15 — Phase 6: Comparison, custom types, Wikipedia import, backup and the Trash
+
+### Added — Round D: Backup, the Trash, moving the library, installer
+- **Trash** in the sidebar, with a count. Everything you delete waits there until you delete it for
+  good: cards, pictures, sources, collections, smart collections, tags, comparisons, graph layouts,
+  relations, relation types and choice lists. Filter by Cards · Pictures · Sources · Other, search by
+  name, and **Restore** or **Delete forever** one item or a selection; **Empty Trash** clears it all.
+  Restoring brings back what went with the item (a collection's members, a tag's links, a relation
+  type's relations); restoring a picture brings back its card. Before deleting forever you're told
+  what points at it ("Linked from 3 other cards; those links will show as “Deleted card”"). Nothing is
+  removed on a timer any more; the 30-day purge of removed pictures is gone.
+- Links to a card deleted for good read **Deleted card**, citations of a deleted source **Deleted
+  source** (“(in the Trash)” while it can still come back), and filters on a deleted tag or collection
+  **Deleted tag** / **Deleted collection**.
+- **Settings → Library & backup**: where the library is and how big; **Show in folder**.
+- **Back up now…** writes one `.zip` holding the database and every picture, with a progress bar and
+  Cancel, and says what it holds ("Backed up 312 cards and 140 pictures (1.2 GB)"). It's taken from a
+  consistent copy, so you can keep working; deleting forever and cleaning up pictures wait for it.
+- **Automatic backups** when the app starts: pick a folder, daily, weekly or monthly, keeping the last
+  2, 4, 8 or 12. Only the app's own “Armory Codex auto-backup <date>.zip” files are ever rotated out. A
+  failed one is shown once at start and in Settings ("The folder D:\Backups isn’t available.").
+- **Restore from a backup…** shows what the backup holds and what you have now, then unpacks it into a
+  new folder beside your library, checks it, and restarts into it. Your current library is kept as it
+  was. A backup from a newer version of the app is refused before anything is written; missing pictures
+  are named before you go ahead, and the unpacked copy is removed if you don't.
+- **Move…** copies the library to a folder you pick, checks the copy, and restarts into it. It warns
+  before moving into OneDrive, Dropbox, Google Drive or iCloud. Old library folders are listed with
+  their size, to open or delete after asking (never a folder that holds the library in use or your
+  automatic backups). A move that fails or is cancelled removes what it copied; the folder you picked
+  stays. **Locate…** finds a library whose folder went missing, and automatic backups wait until it's
+  back, so a stand-in library never rotates your real backups away.
+- If a restored or moved library won't open, the start screen offers **Go back to** the library you
+  had before.
+- **Installer**: `Armory Codex_0.6.0_x64-setup.exe`, per-user (no administrator prompt), with a Start
+  menu shortcut. Uninstalling never deletes the library. `npm run app:bundle` builds it; see README →
+  Install for the SmartScreen note.
+
+### Fixed — Round D: Phase 5 leftovers
+- A source's “Cited N times” matches its “Cited by” list.
+- **Hide empty** hides a field that has only a citation and no value.
+- **Delete sample data** says when it will also remove pictures you added to sample cards.
+- A drawing that fails to save says “Couldn’t save the drawing.” with **Try again**, and stays in the
+  editor.
+- A calculated label whose inputs are empty shows “—” instead of being marked as gone.
+- Citing a new source on a value saves both in one step, so a failed save leaves no stray source.
+- Undo after removing a cover picture no longer overrides a cover you picked since.
+- A picture pasted or dropped over 100 MB is refused before it's read; half-written picture files left
+  by a crash are cleaned up at start; exports are only written where you picked in the Save dialog.
+- The graph stays busy until every overlapping “show neighbours” or drop has finished.
+- Tauri crates and plugins are pinned to exact versions.
 
 ### Added — Round C: Import from Wikipedia
 - **Import from Wikipedia…** on a card page, and **From Wikipedia…** in the New card dialog. Search
