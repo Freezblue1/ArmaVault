@@ -35,8 +35,8 @@ export function summarize(c: Condition, ctx: Ctx): string {
     case 'type': return `Type: ${join(c.anyOf.map((k) => ctx.types[k] ?? k))}`;
     case 'category': return c.anyOf.includes('reference') ? 'Reference cards' : 'Vehicles';
     case 'inService': return `In service ${c.from}–${c.to}${c.includePrototypes ? ' (with prototypes)' : ''}`;
-    case 'tag': return `Tag: ${join(c.anyOf.map((k) => ctx.tags[k] ?? 'deleted tag'))}`;
-    case 'collection': return `Collection: ${join(c.anyOf.map((k) => ctx.collections[k] ?? 'deleted collection'))}`;
+    case 'tag': return `Tag: ${join(c.anyOf.map((k) => ctx.tags[k] ?? 'Deleted tag'))}`;
+    case 'collection': return `Collection: ${join(c.anyOf.map((k) => ctx.collections[k] ?? 'Deleted collection'))}`;
     case 'text': return `Words: “${c.query}”`;
     case 'choice': {
       const name = { nation: 'Nation', operator: 'Operator', family: 'Family', role: 'Role', era: 'Era', gunType: 'Gun type' }[id as string]

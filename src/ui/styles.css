@@ -671,3 +671,14 @@ polyline.annot-draft { fill: none; }
 .picture-strip { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 0.5rem; }
 .picture-option { display: grid; gap: 0.25rem; width: 9rem; font-size: var(--step--1); color: var(--graphite); }
 .picture-option .wiki-thumb { width: 9rem; height: 6rem; }
+
+/* Trash (Round D) */
+.nav-settings .nav-link { display: flex; }
+.trash-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0 1.5rem 0.75rem; }
+.trash-toolbar .input[type='search'] { width: 16rem; }
+.trash-list { list-style: none; margin: 0; padding: 0 1.5rem 1.5rem; }
+.trash-row { display: flex; align-items: center; gap: 0.75rem; padding: 0.5rem 0; border-bottom: 1px solid var(--rivet); }
+.trash-thumb { width: 48px; height: 36px; object-fit: cover; flex: none; background: var(--plate-sunk); border-radius: 2px; }
+.trash-main { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.trash-label { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trash-meta { color: var(--graphite); font-size: var(--step--1); }

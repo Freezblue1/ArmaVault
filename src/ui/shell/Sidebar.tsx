@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { invalidateOrganize, useCollections, useSmartCollections, useTags, useComparisons } from '../queries';
 import { useRepos } from '../repo-context';
 import { NewCardDialog } from './NewCardDialog';
+import { useTrashCount } from '../trash/TrashPage';
 
 function NewCollection() {
   const repos = useRepos();
@@ -54,6 +55,7 @@ export function Sidebar() {
   const smart = useSmartCollections().data ?? [];
   const tags = useTags().data ?? [];
   const comparisons = useComparisons().data ?? [];
+  const trash = useTrashCount().data ?? 0;
 
   return (
     <nav className="sidebar" aria-label="Library navigation">
@@ -123,7 +125,12 @@ export function Sidebar() {
           </ul>
         </section>
       </div>
-      <NavLink to="/settings" className="nav-link nav-settings" data-testid="nav-settings">Settings</NavLink>
+      <div className="nav-settings">
+        <NavLink to="/settings" className="nav-link" data-testid="nav-settings">Settings</NavLink>
+        <NavLink to="/trash" className="nav-link" data-testid="nav-trash">
+          <span>Trash</span>{trash > 0 && <>{' '}<span className="nav-count">{trash}</span></>}
+        </NavLink>
+      </div>
       {creating && <NewCardDialog onClose={() => setCreating(false)} />}
     </nav>
   );

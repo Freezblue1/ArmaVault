@@ -41,18 +41,18 @@ describe('sources pages', () => {
     await waitFor(async () => expect((await repos.sources.get(jentz.id))!.publisher).toBe('Darlington'));
   });
 
-  it('warns how often a source is cited before deleting; citations then show "(deleted source)"', async () => {
+  it('warns how often a source is cited before deleting; citations then show "Deleted source"', async () => {
     const { repos, jentz, card } = await library();
     const { user } = await renderApp(`/sources/${jentz.id}`, repos);
     await user.click(await screen.findByTestId('source-delete'));
-    expect(await screen.findByRole('dialog')).toHaveTextContent('Cited 2 times; those citations will show (deleted source)');
+    expect(await screen.findByRole('dialog')).toHaveTextContent('Cited 2 times; those citations will show “Deleted source”');
     await user.click(screen.getByTestId('confirm-delete-source'));
     await waitFor(async () => expect((await repos.sources.get(jentz.id))!.deleted).toBe(true));
     expect(await screen.findByTestId('undo-toast')).toBeInTheDocument();
 
     const app = await renderApp(`/card/${card.id}`, repos);
     const marker = await within(await app.findByTestId('field-combat_weight')).findByTestId('cite-marker');
-    await waitFor(() => expect(marker).toHaveAttribute('title', '(deleted source), p. 12'));
+    await waitFor(() => expect(marker).toHaveAttribute('title', 'Deleted source, p. 12'));
   });
 
   it('Ctrl+K finds a source and opens its page', async () => {

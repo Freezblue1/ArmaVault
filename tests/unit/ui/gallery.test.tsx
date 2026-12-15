@@ -204,7 +204,7 @@ describe('gallery', () => {
     expect(opened).toEqual([`media ${img!.original}`, `web ${s.url}`]);
   });
 
-  it('shows "(deleted source)" for an image whose source was deleted, and covers on library tiles', async () => {
+  it('shows "Deleted source" for an image whose source was deleted, and covers on library tiles', async () => {
     const t = await makeTestRepos();
     cleanups.push(t.cleanup);
     const { repos } = t;
@@ -218,6 +218,6 @@ describe('gallery', () => {
     expect(await screen.findByTestId(`tile-cover-${card.id}`)).toHaveAttribute('src', img.thumb);
     await user.click(screen.getByTestId(`grid-card-${card.id}`));
     await user.click(within(await screen.findByTestId(`gallery-thumb-${img.id}`)).getByRole('button'));
-    expect(await within(await screen.findByTestId('viewer-source')).findByText(/\(deleted source\)/)).toBeInTheDocument();
+    expect(await within(await screen.findByTestId('viewer-source')).findByText(/Deleted source/)).toBeInTheDocument();
   });
 });

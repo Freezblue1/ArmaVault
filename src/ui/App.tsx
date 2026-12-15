@@ -20,6 +20,7 @@ import { SourcePage, SourcesPage } from './citations/SourcesPage';
 import { QuickSearch } from './search/QuickSearch';
 import { ComparePage } from './compare/ComparePage';
 import { WikiImportPage } from './wiki/WikiImportPage';
+import { TrashPage } from './trash/TrashPage';
 import { ServicesProvider, type PlatformServices } from './services';
 import { useThemeSync } from './theme';
 
@@ -78,6 +79,7 @@ export function AppRoutes() {
         <Route path="sources" element={<SourcesPage />} />
         <Route path="sources/:id" element={<SourcePage />} />
         <Route path="import/wiki" element={<WikiImportPage />} />
+        <Route path="trash" element={<TrashPage />} />
       </Route>
     </Routes>
   );

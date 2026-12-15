@@ -24,7 +24,7 @@ export function SourcePicker(props: { value: PickedSource | null; onChange: (v: 
   if (value && 'existing' in value) {
     return (
       <div className="source-picked">
-        <span><strong>{picked?.title ?? '…'}</strong>{picked?.author ? ` — ${picked.author}` : ''}{picked?.deleted ? ' (deleted source)' : ''}</span>
+        <span><strong>{picked === null ? 'Deleted source' : picked?.title ?? '…'}</strong>{picked?.author ? ` — ${picked.author}` : ''}{picked?.deleted ? ' (in the Trash)' : ''}</span>
         <button type="button" className="btn btn-quiet" data-testid="source-change" onClick={() => props.onChange(null)}>Change</button>
       </div>
     );

@@ -166,12 +166,12 @@ export function SourcePage() {
             : <button type="button" className="btn btn-quiet btn-danger" data-testid="source-delete" onClick={() => void askDelete()}>Delete source</button>}
         </div>
       </header>
-      {s.deleted && <p className="cap-notice" role="status">This source is deleted; citations to it show “(deleted source)”.</p>}
+      {s.deleted && <p className="cap-notice" role="status">This source is in the Trash; citations to it show “Deleted source”.</p>}
       {confirming !== null && (
         <div role="dialog" aria-label="Delete source" className="graph-confirm">
           <p>
             {confirming > 0
-              ? `Cited ${confirming === 1 ? 'once' : `${confirming} times`}; those citations will show (deleted source).`
+              ? `Cited ${confirming === 1 ? 'once' : `${confirming} times`}; those citations will show “Deleted source”.`
               : 'This source is not cited anywhere.'}
           </p>
           <div className="dialog-actions">

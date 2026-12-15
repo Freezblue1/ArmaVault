@@ -14,9 +14,9 @@ export function useSource(id: string | null | undefined) {
   return useQuery({ queryKey: sourceKeys.one(id ?? ''), queryFn: () => repos.sources.get(id!), enabled: Boolean(id) });
 }
 
-/** "Author, Title, p. 12 — note"; a deleted source reads "(deleted source)". */
+/** "Author, Title, p. 12 — note"; a deleted source reads "Deleted source". */
 export function citationText(source: Source | null | undefined, c: Citation): string {
-  const who = source === undefined ? '…' : source === null || source.deleted ? '(deleted source)' : [source.author, source.title].filter(Boolean).join(', ');
+  const who = source === undefined ? '…' : source === null || source.deleted ? 'Deleted source' : [source.author, source.title].filter(Boolean).join(', ');
   return `${who}${c.page ? `, p. ${c.page}` : ''}${c.timestamp ? `, at ${c.timestamp}` : ''}${c.note ? ` — ${c.note}` : ''}`;
 }
 

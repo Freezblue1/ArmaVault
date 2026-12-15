@@ -86,7 +86,7 @@ function ImageSource(props: { image: CardImage; onSave: (patch: ImagePatch) => P
       <span className="field-row-label">Source</span>
       {!showPicker && (
         <div className="source-picked">
-          <span>{current === undefined ? '…' : current === null || current.deleted ? '(deleted source)' : `${current.title}${current.author ? ` — ${current.author}` : ''}`}</span>
+          <span>{current === undefined ? '…' : current === null || current.deleted ? 'Deleted source' : `${current.title}${current.author ? ` — ${current.author}` : ''}`}</span>
           <span>
             <button type="button" className="btn btn-quiet" onClick={() => setChanging(true)}>Change</button>
             <button type="button" className="btn btn-quiet" onClick={() => void props.onSave({ sourceId: null })}>Clear</button>

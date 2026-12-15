@@ -13,7 +13,7 @@ export function CardRefLink(props: { id: string }) {
   const label = useCardLabel(props.id).data;
   const types = useCardTypes().data ?? [];
   if (label === undefined) return <span className="ref-link">…</span>;
-  if (label === null) return <span className="ref-link deleted">Missing card</span>;
+  if (label === null) return <span className="ref-link deleted">Deleted card</span>;
   const icon = types.find((t) => t.key === label.typeKey)?.icon ?? '';
   return (
     <Link to={`/card/${props.id}`} className={`ref-link${label.deleted ? ' deleted' : ''}`}>
