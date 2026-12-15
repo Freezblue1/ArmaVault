@@ -1,3 +1,4 @@
+import { ExclusiveLock } from '../library/lock';
 import type { AnnotationShape } from '../annotation/shapes';
 import type { SqlDriver, SqlValue } from '../db/driver';
 import { isValidFuzzy } from '../domain/fuzzy-date';
@@ -38,8 +39,6 @@ export class MediaError extends Error {
   }
 }
 
-/** Removed images stay restorable this long before cleanup purges them (Phase 5 design §6.3). */
-export const PURGE_AFTER_MS = 30 * 86_400_000;
 const CHUNK = 500;
 const marks = (n: number) => Array.from({ length: n }, () => '?').join(', ');
 
@@ -74,6 +73,7 @@ export class MediaRepo {
     private readonly store: MediaStore,
     private readonly ids: IdGen,
     private readonly clock: Clock,
+    private readonly lock: ExclusiveLock = new ExclusiveLock(),
   ) {}
 
   private serial<T>(fn: () => Promise<T>): Promise<T> {
@@ -303,17 +303,18 @@ export class MediaRepo {
   }
 
   /**
-   * Purges images removed more than 30 days ago, then deletes files (and their `media` rows) that no
-   * gallery entry uses any more, plus stray files with no row. Returns how many files were deleted.
+   * Deletes files (and their `media` rows) that no gallery entry uses any more, plus stray files with
+   * no row. Removed pictures stay in the Trash until the owner deletes them forever (Round D §6).
+   * Waits while a backup holds the maintenance lock. Returns how many files were deleted.
    */
-  cleanup(now: Date = new Date()): Promise<{ removed: number }> {
+  cleanup(): Promise<{ removed: number }> {
+    return this.lock.run(() => this.removeUnusedFiles());
+  }
+
+  /** `cleanup` for callers that already hold the maintenance lock (Delete forever, Empty Trash). */
+  removeUnusedFiles(): Promise<{ removed: number }> {
     return this.exclusive(async () => {
-      const cutoff = new Date(now.getTime() - PURGE_AFTER_MS).toISOString();
       const unused = await this.db.transaction(async (tx) => {
-        const old = `SELECT id FROM card_media WHERE deleted_at IS NOT NULL AND deleted_at < ?`;
-        await tx.execute(`UPDATE card SET cover_media_id = NULL WHERE cover_media_id IN (${old})`, [cutoff]);
-        await tx.execute(`DELETE FROM annotation WHERE card_media_id IN (${old})`, [cutoff]);
-        await tx.execute(`DELETE FROM card_media WHERE id IN (${old})`, [cutoff]);
         const rows = await tx.query<{ id: string; sha256: string; ext: string }>(
           'SELECT id, sha256, ext FROM media WHERE id NOT IN (SELECT media_id FROM card_media)',
         );

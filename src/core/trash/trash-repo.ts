@@ -2,11 +2,15 @@ import type { SqlDriver } from '../db/driver';
 import type { Clock } from '../ids';
 import type { MediaStore } from '../media/store';
 import type { CardTypeRepo } from '../repo/card-type-repo';
+import type { MediaRepo } from '../repo/media-repo';
+import type { ExclusiveLock } from '../library/lock';
 import { writeCardIndex } from '../search/index-store';
 import { foldText } from '../text';
 import { KIND_SELECTS, TRASH_KINDS, groupOf, type TrashFilter, type TrashItem, type TrashKind, type TrashRef } from './kinds';
 
 export { type TrashFilter, type TrashItem, type TrashKind, type TrashRef, type TrashGroup } from './kinds';
+
+const marks = (n: number) => Array.from({ length: n }, () => '?').join(', ');
 
 type Row = {
   kind: TrashKind; id: string; label: string; detail: string; deleted_at: string; type_key: string | null;
@@ -20,6 +24,8 @@ export class TrashRepo {
     private readonly types: CardTypeRepo,
     private readonly store: MediaStore,
     private readonly clock: Clock,
+    private readonly media: MediaRepo,
+    private readonly lock: ExclusiveLock,
   ) {}
 
   private async rows(): Promise<Row[]> {
@@ -101,4 +107,136 @@ export class TrashRepo {
       }
     });
   }
+
+  /** What deleting these forever would affect, for the confirmation text. */
+  async impact(items: TrashRef[]): Promise<TrashImpact> {
+    const by = byKind(items);
+    const cards = by.card;
+    const pictureIds = new Set(by.picture);
+    const extraPictures = cards.length
+      ? (await this.db.query<{ id: string }>(`SELECT id FROM card_media WHERE card_id IN (${marks(cards.length)})`, cards))
+          .filter((r) => !pictureIds.has(r.id)).length
+      : 0;
+    const linkedFrom = cards.length
+      ? (await this.db.query<{ n: number }>(
+          `SELECT COUNT(DISTINCT r.card_id) AS n FROM card_ref r JOIN card c ON c.id = r.card_id AND c.deleted_at IS NULL
+            WHERE r.target_card_id IN (${marks(cards.length)}) AND r.card_id NOT IN (${marks(cards.length)})`, [...cards, ...cards],
+        ))[0]!.n
+      : 0;
+    const citations = by.source.length
+      ? (await this.db.query<{ n: number }>(
+          `SELECT COUNT(*) AS n FROM citation_index ci JOIN card c ON c.id = ci.card_id AND c.deleted_at IS NULL
+            WHERE ci.source_id IN (${marks(by.source.length)})`, by.source,
+        ))[0]!.n
+      : 0;
+    const named = [...by.tag, ...by.collection];
+    const smart = named.length
+      ? (await this.db.query<{ query: string }>('SELECT query FROM smart_collection WHERE deleted_at IS NULL'))
+          .filter((r) => named.some((id) => r.query.includes(`"${id}"`))).length
+      : 0;
+    return {
+      cards: cards.length,
+      pictures: pictureIds.size + extraPictures,
+      other: items.length - cards.length - by.picture.length,
+      linkedFrom,
+      citations,
+      smart,
+    };
+  }
+
+  /**
+   * Deletes items forever. What points at them stays and reads "Deleted card" / "Deleted source" /
+   * "Deleted tag"; relations, gallery entries and memberships of a purged card go with it.
+   */
+  purge(items: TrashRef[]): Promise<void> {
+    return this.lock.run(async () => {
+      await this.purgeRows(items);
+      await this.media.removeUnusedFiles();
+    });
+  }
+
+  /** Deletes everything in the Trash forever. */
+  empty(): Promise<void> {
+    return this.lock.run(async () => {
+      await this.purgeRows((await this.rows()).map((r) => ({ kind: r.kind, id: r.id })));
+      await this.media.removeUnusedFiles();
+    });
+  }
+
+  /** How much the Trash holds; bytes are the picture files only Trash items use. */
+  async size(): Promise<{ items: number; mediaBytes: number }> {
+    const [row] = await this.db.query<{ bytes: number | null }>(
+      `SELECT SUM(m.bytes) AS bytes FROM media m
+        WHERE EXISTS (SELECT 1 FROM card_media cm JOIN card c ON c.id = cm.card_id
+                       WHERE cm.media_id = m.id AND (cm.deleted_at IS NOT NULL OR c.deleted_at IS NOT NULL))
+          AND NOT EXISTS (SELECT 1 FROM card_media cm JOIN card c ON c.id = cm.card_id
+                           WHERE cm.media_id = m.id AND cm.deleted_at IS NULL AND c.deleted_at IS NULL)`,
+    );
+    return { items: await this.count(), mediaBytes: row?.bytes ?? 0 };
+  }
+
+  private async purgeRows(items: TrashRef[]): Promise<void> {
+    if (!items.length) return;
+    const by = byKind(items);
+    await this.db.transaction(async (tx) => {
+      const del = async (sql: string, ids: string[], times = 1) => {
+        if (ids.length) await tx.execute(sql.replaceAll('(?)', `(${marks(ids.length)})`), Array.from({ length: times }, () => ids).flat());
+      };
+      // Pictures: their drawing goes and a card using one as cover gets none.
+      const pictures = [...by.picture, ...(by.card.length
+        ? (await tx.query<{ id: string }>(`SELECT id FROM card_media WHERE card_id IN (${marks(by.card.length)})`, by.card)).map((r) => r.id)
+        : [])];
+      await del('UPDATE card SET cover_media_id = NULL WHERE cover_media_id IN (?)', pictures);
+      await del('DELETE FROM annotation WHERE card_media_id IN (?)', pictures);
+      await del('DELETE FROM card_media WHERE id IN (?)', pictures);
+
+      // Sources: citations keep the id ("Deleted source"); pictures naming it lose it.
+      await del('UPDATE card_media SET source_id = NULL WHERE source_id IN (?)', by.source);
+      await del('DELETE FROM source WHERE id IN (?)', by.source);
+
+      // Cards: everything hanging off them; other cards keep their links and are re-indexed.
+      if (by.card.length) {
+        const cards = by.card;
+        const referrers = (await tx.query<{ card_id: string }>(
+          `SELECT DISTINCT card_id FROM card_ref WHERE target_card_id IN (${marks(cards.length)}) AND card_id NOT IN (${marks(cards.length)})`,
+          [...cards, ...cards],
+        )).map((r) => r.card_id);
+        await del('DELETE FROM relation WHERE from_card_id IN (?) OR to_card_id IN (?)', cards, 2);
+        await del('DELETE FROM graph_layout_node WHERE card_id IN (?)', cards);
+        for (const table of ['card_index', 'card_fts', 'card_ref', 'citation_index', 'card_tag', 'collection_card']) {
+          await del(`DELETE FROM ${table} WHERE card_id IN (?)`, cards);
+        }
+        await del('DELETE FROM card WHERE id IN (?)', cards);
+        const gone = new Set(cards);
+        for (const c of await tx.query<{ id: string; card_ids: string }>('SELECT id, card_ids FROM comparison')) {
+          const ids = JSON.parse(c.card_ids) as unknown;
+          if (!Array.isArray(ids) || !ids.some((id) => gone.has(id as string))) continue;
+          await tx.execute('UPDATE comparison SET card_ids = ? WHERE id = ?', [JSON.stringify(ids.filter((id) => !gone.has(id as string))), c.id]);
+        }
+        for (const id of referrers) await writeCardIndex(tx, this.types, id);
+      }
+
+      await del('DELETE FROM collection_card WHERE collection_id IN (?)', by.collection);
+      await del('DELETE FROM collection WHERE id IN (?)', by.collection);
+      await del('DELETE FROM card_tag WHERE tag_id IN (?)', by.tag);
+      await del('DELETE FROM tag WHERE id IN (?)', by.tag);
+      await del('DELETE FROM smart_collection WHERE id IN (?)', by.smart);
+      await del('DELETE FROM comparison WHERE id IN (?)', by.comparison);
+      await del('DELETE FROM graph_layout_node WHERE layout_id IN (?)', by.layout);
+      await del('DELETE FROM graph_layout WHERE id IN (?)', by.layout);
+      await del('DELETE FROM relation WHERE id IN (?)', by.relation);
+      await del('DELETE FROM relation WHERE relation_type_id IN (?)', by.relationType);
+      await del('DELETE FROM relation_type WHERE id IN (?) AND is_builtin = 0', by.relationType);
+      await del('DELETE FROM choice_item WHERE choice_list_id IN (?)', by.choiceList);
+      await del('DELETE FROM choice_list WHERE id IN (?) AND is_builtin = 0', by.choiceList);
+    });
+  }
+}
+
+export type TrashImpact = { cards: number; pictures: number; other: number; linkedFrom: number; citations: number; smart: number };
+
+function byKind(items: TrashRef[]): Record<TrashKind, string[]> {
+  const out = Object.fromEntries(TRASH_KINDS.map((k) => [k, [] as string[]])) as Record<TrashKind, string[]>;
+  for (const i of items) if (!out[i.kind].includes(i.id)) out[i.kind].push(i.id);
+  return out;
 }

@@ -44,6 +44,6 @@ export async function bootstrap(
   }
   await runSnapshot(db, fs, snapshotsDir, now);
   // Unused image files go in the background; a failure only means they wait for the next start.
-  void repos.media.cleanup(now).catch(() => undefined);
+  void repos.media.cleanup().catch(() => undefined);
   return repos;
 }

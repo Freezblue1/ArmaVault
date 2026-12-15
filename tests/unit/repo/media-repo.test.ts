@@ -132,25 +132,24 @@ describe('galleries', () => {
     expect(files(mediaDir)).toEqual([]);
   });
 
-  it('cleanup purges month-old removals and unreferenced files, keeping recent removals', async () => {
+  it('cleanup removes only unused and stray files; removed images stay restorable', async () => {
     const clock = manualClock('2026-01-01T00:00:00.000Z');
     const { db, repos, card, mediaDir } = await setup(clock);
     const old = await repos.media.add(card.id, { bytes: pngBytes(400, 400, { seed: 1 }) });
     await repos.media.saveAnnotation(old.id, []);
     await repos.media.remove(old.id);
-    clock.advance(20 * 86_400_000);
-    const recent = await repos.media.add(card.id, { bytes: pngBytes(10, 10, { seed: 2 }) });
-    await repos.media.remove(recent.id);
+    clock.advance(60 * 86_400_000);
     const kept = await repos.media.add(card.id, { bytes: pngBytes(10, 10, { seed: 3 }) });
+    await db.execute("INSERT INTO media (id, sha256, ext, mime, width, height, bytes, created_at, updated_at) VALUES ('orphan', ?, 'png', 'image/png', 1, 1, 1, '', '')", ['f'.repeat(64)]);
     writeFileSync(join(mediaDir, 'stray.txt'), 'x'); // not a media file: left alone
 
-    expect(await repos.media.cleanup(new Date('2026-02-05T00:00:00.000Z'))).toEqual({ removed: 1 });
-    expect(await db.query('SELECT id FROM card_media ORDER BY sort')).toEqual([{ id: recent.id }, { id: kept.id }]);
+    expect(await repos.media.cleanup()).toEqual({ removed: 1 });
+    expect(await db.query('SELECT id FROM card_media ORDER BY sort')).toEqual([{ id: old.id }, { id: kept.id }]);
     expect(await db.query('SELECT COUNT(*) AS n FROM media')).toEqual([{ n: 2 }]);
-    expect(await db.query('SELECT COUNT(*) AS n FROM annotation')).toEqual([{ n: 0 }]);
+    expect(await db.query('SELECT COUNT(*) AS n FROM annotation')).toEqual([{ n: 1 }]);
     expect(files(mediaDir).filter((f) => f.endsWith('.png'))).toHaveLength(2);
-    await repos.media.restore(recent.id);
-    expect((await repos.media.forCard(card.id)).map((i) => i.id)).toEqual([recent.id, kept.id]);
+    await repos.media.restore(old.id);
+    expect((await repos.media.forCard(card.id)).map((i) => i.id)).toEqual([old.id, kept.id]);
   });
 
   it('saves annotations and reports which images have them', async () => {
