@@ -65,14 +65,19 @@ describe('TrashRepo.list', () => {
     expect(await repos.trash.count()).toBe(11);
   });
 
-  it('leaves out side effects and sample data', async () => {
+  it('leaves out side effects, but lists a sample card deleted on its own', async () => {
     const c = await tank('T-34');
     const coll = await repos.collections.create('Soviet');
     await repos.collections.addCards(coll.id, [c.id]);
     await repos.collections.remove(coll.id);
     expect((await repos.trash.list()).map((i) => i.kind)).toEqual(['collection']);
-    await db.execute("UPDATE card SET is_sample = 1, deleted_at = '2026-12-15T09:00:00.000Z' WHERE id = ?", [c.id]);
-    expect((await repos.trash.list()).map((i) => i.kind)).toEqual(['collection']);
+    // Only "Delete sample data" bypasses the Trash (it purges); one sample card deleted is restorable.
+    await db.execute('UPDATE card SET is_sample = 1 WHERE id = ?', [c.id]);
+    await repos.cards.softDelete(c.id);
+    expect((await repos.trash.list()).map((i) => i.kind).sort()).toEqual(['card', 'collection']);
+    expect(await repos.trash.count()).toBe(2);
+    await repos.trash.restore([{ kind: 'card', id: c.id }]);
+    expect(await repos.cards.get(c.id)).not.toBeNull();
   });
 
   it('filters by group and text', async () => {
