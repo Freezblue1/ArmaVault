@@ -186,6 +186,31 @@ pub fn is_media_path(rel: &str) -> bool {
     is_sha(sha) && dir == &sha[..2] && matches!(ext, "jpg" | "png" | "webp" | "gif")
 }
 
+/// Removes `*.part` files (half-written pictures or thumbnails) older than `max_age` from the media
+/// folder: a crash mid-import leaves them behind. Fresh ones may belong to an import running now.
+/// Returns how many were removed.
+pub fn cleanup_temp(media_dir: &Path, max_age: std::time::Duration) -> usize {
+    let Ok(rd) = std::fs::read_dir(media_dir) else { return 0 };
+    let now = std::time::SystemTime::now();
+    let mut removed = 0;
+    for dir in rd.flatten() {
+        if !dir.path().is_dir() {
+            continue;
+        }
+        let Ok(files) = std::fs::read_dir(dir.path()) else { continue };
+        for f in files.flatten() {
+            if !f.file_name().to_string_lossy().ends_with(".part") {
+                continue;
+            }
+            let old = f.metadata().and_then(|m| m.modified()).map(|t| now.duration_since(t).unwrap_or_default() > max_age);
+            if old.unwrap_or(false) && std::fs::remove_file(f.path()).is_ok() {
+                removed += 1;
+            }
+        }
+    }
+    removed
+}
+
 /// Original files in the media folder, as `<sha>.<ext>` (thumbnails left out).
 pub fn list_files(media_dir: &Path) -> Result<Vec<String>, String> {
     let mut out = Vec::new();
@@ -489,6 +514,29 @@ mod tests {
         let p = png(300, 200, false);
         assert_eq!(import_bytes(&media, &p[..p.len() / 2]).unwrap_err(), ERR_DAMAGED);
         assert!(files(&media).is_empty());
+    }
+
+    #[test]
+    fn removes_temporary_files_a_crash_left_behind_but_not_fresh_ones() {
+        let dir = tempfile::tempdir().unwrap();
+        let media = dir.path().join("media");
+        let sha = "ab".repeat(32);
+        for sub in ["ab", "thumbs"] {
+            std::fs::create_dir_all(media.join(sub)).unwrap();
+        }
+        let old = [media.join(format!("ab/{sha}.jpg.123-0.part")), media.join(format!("thumbs/{sha}_320.jpg.123-1.part"))];
+        let fresh = media.join(format!("ab/{sha}.png.456-0.part"));
+        let keep = media.join(format!("ab/{sha}.jpg"));
+        let two_hours_ago = std::time::SystemTime::now() - std::time::Duration::from_secs(2 * 3600);
+        for p in &old {
+            std::fs::File::create(p).unwrap().set_modified(two_hours_ago).unwrap();
+        }
+        std::fs::write(&fresh, b"x").unwrap();
+        std::fs::File::create(&keep).unwrap().set_modified(two_hours_ago).unwrap();
+        assert_eq!(cleanup_temp(&media, std::time::Duration::from_secs(3600)), 2);
+        assert!(old.iter().all(|p| !p.exists()));
+        assert!(fresh.exists() && keep.exists());
+        assert_eq!(cleanup_temp(&dir.path().join("missing"), std::time::Duration::from_secs(3600)), 0);
     }
 
     #[test]

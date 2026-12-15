@@ -29,6 +29,22 @@ describe('Phase 5 leftovers in the UI', () => {
     await waitFor(() => expect(dialog.querySelector('p')!.textContent).toMatch(/…and 3 pictures you added to sample cards\.$/));
   });
 
+  it('(9) refuses a picked or pasted file over 100 MB without reading it', async () => {
+    const { repos } = await makeTestRepos();
+    const card = await repos.cards.create({ typeKey: 'tank', name: 'Panther' });
+    const { user } = await renderApp(`/card/${card.id}`, repos);
+    const big = new File([new Uint8Array(pngBytes(10, 10))], 'huge.png', { type: 'image/png' });
+    Object.defineProperty(big, 'size', { value: 150 * 1024 * 1024 });
+    let read = false;
+    big.arrayBuffer = () => {
+      read = true;
+      return Promise.resolve(new ArrayBuffer(0));
+    };
+    await user.upload(await screen.findByTestId('gallery-add'), big);
+    expect(await screen.findByText('huge.png: Larger than 100 MB')).toBeInTheDocument();
+    expect(read).toBe(false);
+  });
+
   it('(5) a failed drawing save shows Try again and keeps the drawing', async () => {
     const { repos } = await makeTestRepos();
     const card = await repos.cards.create({ typeKey: 'tank', name: 'Panther' });

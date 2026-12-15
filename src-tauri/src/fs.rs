@@ -35,6 +35,9 @@ pub fn resolve_library_dir<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Resu
 pub fn library_dir(app: tauri::AppHandle) -> Result<String, String> {
     let dir = resolve_library_dir(&app)?;
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    // The page asks for the library once at start: clear what a crash mid-import left behind.
+    let media = dir.join("media");
+    std::thread::spawn(move || crate::media::cleanup_temp(&media, std::time::Duration::from_secs(3600)));
     Ok(dir.to_string_lossy().into_owned())
 }
 

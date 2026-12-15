@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { pendingSaves } from '../pending-saves';
 import { invalidateCards } from '../queries';
 import { useRepos } from '../repo-context';
+import { MAX_MEDIA_BYTES, MEDIA_ERRORS } from '../../core/media/store';
 
 /** One file being imported, or refused (kept on screen with the reason until dismissed). */
 export type ImportItem = { key: number; name: string; state: 'importing' | 'refused'; reason?: string };
@@ -31,6 +32,7 @@ export function useImport(cardId: string) {
   }, [client]);
 
   const importFiles = useCallback((files: File[]) => Promise.all(files.map((f) => run(f.name || 'Pasted image', async () => {
+    if (f.size > MAX_MEDIA_BYTES) throw new Error(MEDIA_ERRORS.size); // before reading it all
     const bytes = new Uint8Array(await f.arrayBuffer());
     return repos.media.add(cardId, { bytes, nameHint: f.name });
   }))), [repos, cardId, run]);

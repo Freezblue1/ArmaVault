@@ -19,7 +19,9 @@ function GraphWorkspace(props: { layoutId: string | null; initial: CanvasState }
   const navigate = useNavigate();
   const [state, update] = useCanvas(props.layoutId, props.initial);
   const [notice, setNotice] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  // Jobs can overlap (double-clicks, drops while focusing): busy until the last one ends.
+  const [jobs, setJobs] = useState(0);
+  const busy = jobs > 0;
   const layouts = useQuery({ queryKey: graphKeys.layouts, queryFn: () => repos.graph.list() }).data ?? [];
 
   const allIds = useMemo(() => state.nodes.map((n) => n.cardId), [state.nodes]);
@@ -59,8 +61,8 @@ function GraphWorkspace(props: { layoutId: string | null; initial: CanvasState }
   }, [allIds, visible, visibleIds, state.show, repos, update]);
 
   const run = (job: () => Promise<void>) => {
-    setBusy(true);
-    void job().catch((err: unknown) => setNotice(err instanceof Error ? err.message : String(err))).finally(() => setBusy(false));
+    setJobs((n) => n + 1);
+    void job().catch((err: unknown) => setNotice(err instanceof Error ? err.message : String(err))).finally(() => setJobs((n) => n - 1));
   };
 
   const addFrom = (source: string) => run(async () => {
@@ -122,7 +124,7 @@ function GraphWorkspace(props: { layoutId: string | null; initial: CanvasState }
   };
 
   return (
-    <div className="library graph-page">
+    <div className="library graph-page" data-testid="graph-page" aria-busy={busy}>
       <header className="library-head">
         <h1 className="library-title">Graph</h1>
       </header>

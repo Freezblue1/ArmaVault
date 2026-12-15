@@ -92,11 +92,38 @@ describe('graph page', () => {
     fireEvent.click(plus);
     fireEvent.click(plus);
     fireEvent.doubleClick(plus);
+    expect(screen.getByTestId('graph-page')).toHaveAttribute('aria-busy', 'true');
+    // Idle only once every one of the overlapping expansions has finished.
+    await waitFor(() => expect(screen.getByTestId('graph-page')).toHaveAttribute('aria-busy', 'false'));
     await waitFor(() => expect(nodeIds()).toContain(panther));
-    await new Promise((r) => setTimeout(r, 50));
     expect(nodeIds()).toEqual([t34, t3485, pz4, panther].sort());
     const stored = JSON.parse(sessionStorage.getItem('armory.graph.scratch')!) as { nodes: { cardId: string }[] };
     expect(stored.nodes.map((n) => n.cardId).sort()).toEqual([t34, t3485, pz4, panther].sort());
+  });
+
+  it('stays busy until every overlapping job has finished', async () => {
+    const { repos, pz4 } = await withSamples();
+    const { user } = await renderApp('/graph', repos);
+    await focusOn(user, 'T-34 (1941)');
+    await waitFor(() => expect(nodeIds()).toHaveLength(3));
+    const page = screen.getByTestId('graph-page');
+    await waitFor(() => expect(page).toHaveAttribute('aria-busy', 'false'));
+    const real = repos.graph.neighbours.bind(repos.graph);
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    let calls = 0;
+    repos.graph.neighbours = async (...args) => {
+      if (++calls === 2) await gate; // the second expansion is slow
+      return real(...args);
+    };
+    const plus = screen.getByTestId(`graph-expand-${pz4}`);
+    fireEvent.click(plus);
+    fireEvent.click(plus);
+    await waitFor(() => expect(calls).toBe(2));
+    await new Promise((r) => setTimeout(r, 100)); // the first expansion is done by now
+    expect(page).toHaveAttribute('aria-busy', 'true');
+    release();
+    await waitFor(() => expect(page).toHaveAttribute('aria-busy', 'false'));
   });
 
   it('keeps the scratch canvas for the session', async () => {
