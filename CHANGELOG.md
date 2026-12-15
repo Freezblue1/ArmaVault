@@ -5,6 +5,38 @@ All notable changes to Armory Codex are recorded here. The format follows
 
 ## [Unreleased] — Phase 6: Comparison, custom types and more
 
+### Added — Round C: Import from Wikipedia
+- **Import from Wikipedia…** on a card page, and **From Wikipedia…** in the New card dialog. Search
+  English Wikipedia (results with their short description and a thumbnail) or paste an article link.
+  Redirects are followed ("King Tiger" opens "Tiger II"); a disambiguation page lists its articles to
+  pick from. A card that already cites an article opens it directly, with **Different article…** to search
+  again. If the article is already in your
+  library, you're told so, with **Open it** and **Import into it**, so no duplicate card is made.
+- Values come from the article's spec box and its Wikidata item: countries, makers, designers, dates,
+  number built, weights, dimensions, crew, speeds and ranges, ceiling and climb rate, suspension and
+  transmission, calibre, barrel length and rate of fire, engine power and displacement, conflict dates,
+  place and outcome, plus engines, guns and conflicts as table rows linked to your cards. Units are
+  converted ("PS", "tonnes", "ft in", "km/h", "kn", "sq m"…); a unit the app doesn't know, an ambiguous
+  "tons", or a figure in a unit that doesn't fit the field (a distance given as a speed) is left out.
+- A **review screen** before anything is saved, grouped like the card. Empty fields come ticked;
+  values that differ from the card come unticked, with the card's value beside them; values that
+  already match are only counted ("4 values already match"). Where the article gives several figures
+  (Tiger II: 68.5 t early turret, 69.8 t production turret, 68 t on Wikidata), a dropdown offers each,
+  with its note and source. New choice items are marked "+ new"; a list closed to new items isn't added
+  to. Historical country names ("Nazi Germany", "Empire of Japan") match the built-in nations. Linked guns, engines and conflicts match your cards by name, alternate name or the article they
+  cite; a missing one is offered as "→ new Gun card", unticked. Figures that fit no field are listed
+  under **Also in the article**.
+- **Pictures** from Wikimedia Commons, with their licence; the lead picture is ticked when the gallery
+  is empty. They're downloaded at most 2560 px wide after the values are saved, with caption, credit
+  ("… via Wikimedia Commons"), licence, date and source filled in; a picture that fails can be retried.
+- Applying writes the values, new choice items, new linked cards and sources in one go: if anything
+  fails, nothing is saved. Each imported value cites "<Article> — Wikipedia" or "<Item> (Q…) —
+  Wikidata" (one source per article, reused on later imports) and shows a small **W** with the source
+  and date. Editing the value removes the W; the citation stays.
+- Network access goes only through a new Rust command limited to Wikipedia, Wikidata and Wikimedia
+  Commons (including its picture hosts) over HTTPS, with a 20 s timeout, a 25 MB cap and a User-Agent naming this project. Nothing is fetched
+  until you start an import.
+
 ### Added — Round B: Custom card types, fields and choice lists
 - **Settings → Card types** lists every type with its icon, category, card count and a "Built-in" badge.
   **New type** asks for a name, plural, icon (eight new ones: ship, helicopter, artillery, wheeled
@@ -37,6 +69,7 @@ All notable changes to Armory Codex are recorded here. The format follows
   search, filters, timeline, lineage, graph and comparison.
 
 ### Changed
+- A card page's buttons wrap onto a second line in a narrow window instead of squeezing the card's name.
 - The search index follows what each card's type shows: a deleted field, section or table column stops
   matching filters and tiles, and matches again when restored.
 
