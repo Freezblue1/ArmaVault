@@ -22,6 +22,8 @@ import { WikiClient } from '../wiki/client';
 import { WikiImporter } from '../wiki/importer';
 import { TrashRepo } from '../trash/trash-repo';
 import { ExclusiveLock } from '../library/lock';
+import { BackupService } from '../library/backup';
+import type { LibraryHost } from '../library/host';
 
 export { CardRepo, fieldPathLabel, type ListCardsOptions, type RefLink } from './card-repo';
 export { CardTypeRepo } from './card-type-repo';
@@ -41,6 +43,8 @@ export { SettingsRepo, type ThemeChoice } from './settings-repo';
 export { TypeEditRepo, COMMON_SECTIONS } from './type-edit-repo';
 export { WikiImporter, type ImportPlan, type PlanRow, type Target, type PictureCandidate, type ChoiceInfo, type LinkInfo } from '../wiki/importer';
 export { ComparisonRepo, MAX_COMPARED, type Comparison } from './comparison-repo';
+export { BackupService, backupName, isAutoBackupName, planAutoBackup, localDay } from '../library/backup';
+export type { LibraryHost, LibraryConfig, LibraryInfo, BackupManifest, BackupEvery, BackupProblem, PreviousFolder, Progress } from '../library/host';
 export { TrashRepo, type TrashImpact, type TrashItem, type TrashKind, type TrashFilter, type TrashRef, type TrashGroup } from '../trash/trash-repo';
 export { TimelineRepo, TIMELINE_LIMIT, NOT_SET_KEY, type TimelineBar, type TimelineBand, type TimelineGroup, type TimelineGroupBy, type TimelineData } from './timeline-repo';
 
@@ -65,9 +69,10 @@ export interface Repositories {
   trash: TrashRepo;
   /** Held by backups; Delete forever, Empty Trash and media cleanup wait for it. */
   maintenanceLock: ExclusiveLock;
+  backup: BackupService;
 }
 
-export function createRepositories(db: SqlDriver, opts: { ids?: IdGen; clock?: Clock; media?: MediaStore; web?: WebFetcher } = {}): Repositories {
+export function createRepositories(db: SqlDriver, opts: { ids?: IdGen; clock?: Clock; media?: MediaStore; web?: WebFetcher; host?: LibraryHost | null } = {}): Repositories {
   const ids = opts.ids ?? defaultIdGen;
   const clock = opts.clock ?? defaultClock;
   const maintenanceLock = new ExclusiveLock();
@@ -75,6 +80,7 @@ export function createRepositories(db: SqlDriver, opts: { ids?: IdGen; clock?: C
   const covers = (cardIds: string[]) => media.covers(cardIds);
   const cardTypes = new CardTypeRepo(db);
   const library = new LibraryRepo(db, cardTypes, covers);
+  const settings = new SettingsRepo(db, clock);
   const repos: Repositories = {
     cardTypes,
     choices: new ChoiceRepo(db, ids, clock, cardTypes),
@@ -89,12 +95,13 @@ export function createRepositories(db: SqlDriver, opts: { ids?: IdGen; clock?: C
     timeline: new TimelineRepo(db, library, clock),
     sources: new SourceRepo(db, cardTypes, ids, clock),
     media,
-    settings: new SettingsRepo(db, clock),
+    settings,
     comparisons: new ComparisonRepo(db, ids, clock),
     typeEdit: new TypeEditRepo(db, ids, clock, cardTypes),
     wiki: new WikiImporter(db, () => repos, new WikiClient(opts.web ?? NO_WEB), ids, clock),
     trash: new TrashRepo(db, cardTypes, opts.media ?? NO_MEDIA, clock, media, maintenanceLock),
     maintenanceLock,
+    backup: new BackupService(db, opts.host ?? null, maintenanceLock, settings, clock),
   };
   return repos;
 }

@@ -27,6 +27,16 @@ export class SettingsRepo {
     await this.write('theme', theme);
   }
 
+  /** When the last backup (manual or automatic) finished, as an ISO time. */
+  async lastBackup(): Promise<string | null> {
+    const v = await this.read('backup.last');
+    return typeof v === 'string' ? v : null;
+  }
+
+  async setLastBackup(iso: string): Promise<void> {
+    await this.write('backup.last', iso);
+  }
+
   private async read(key: string): Promise<unknown> {
     const [row] = await this.db.query<{ value: string }>('SELECT value FROM setting WHERE key = ?', [key]);
     if (!row) return undefined;

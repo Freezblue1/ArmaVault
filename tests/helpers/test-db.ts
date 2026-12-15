@@ -1,3 +1,4 @@
+import type { LibraryHost } from '../../src/core/library/host';
 import { NodeSqlDriver } from '../../src/platform/node/node-driver';
 import { runMigrations } from '../../src/core/db/migrate';
 import { MIGRATIONS } from '../../src/core/db/migrations';
@@ -38,7 +39,7 @@ export function manualClock(start = '2026-01-01T00:00:00.000Z'): Clock & { advan
  * Test database plus repositories. Images go to a temp media folder, created only when an image
  * is first added; `cleanup` removes it.
  */
-export async function makeTestRepos(opts: { clock?: Clock; web?: WebFetcher } = {}): Promise<{
+export async function makeTestRepos(opts: { clock?: Clock; web?: WebFetcher; host?: LibraryHost } = {}): Promise<{
   db: SqlDriver; repos: Repositories; mediaDir: string; cleanup: () => void;
 }> {
   const db = await makeTestDb();
@@ -46,7 +47,7 @@ export async function makeTestRepos(opts: { clock?: Clock; web?: WebFetcher } = 
   const media = new NodeMediaStore(mediaDir);
   return {
     db, mediaDir,
-    repos: createRepositories(db, { media, web: opts.web ?? new FixtureWebFetcher(WIKI_FIXTURES), ...(opts.clock ? { clock: opts.clock } : {}) }),
+    repos: createRepositories(db, { media, web: opts.web ?? new FixtureWebFetcher(WIKI_FIXTURES), ...(opts.clock ? { clock: opts.clock } : {}), ...(opts.host ? { host: opts.host } : {}) }),
     cleanup: () => rmSync(mediaDir, { recursive: true, force: true }),
   };
 }
