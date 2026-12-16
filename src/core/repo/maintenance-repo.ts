@@ -1,4 +1,5 @@
 import type { SqlDriver } from '../db/driver';
+import type { ExclusiveLock } from '../library/lock';
 import { countSamples, deleteSamples, loadSamples } from '../sample/sample-loader';
 import { rebuildAll } from '../search/index-store';
 import type { CardTypeRepo } from './card-type-repo';
@@ -10,6 +11,7 @@ export class MaintenanceRepo {
     private readonly db: SqlDriver,
     private readonly types: CardTypeRepo,
     private readonly repos: () => Repositories,
+    private readonly lock: ExclusiveLock,
   ) {}
 
   countSamples(): Promise<number> {
@@ -28,8 +30,12 @@ export class MaintenanceRepo {
     return { cards: await countSamples(this.db), ownPictures: row?.n ?? 0 };
   }
 
+  /**
+   * Waits while a backup holds the maintenance lock: a backup lists its pictures after copying the
+   * database, so picture rows removed in between would be missing from the zip.
+   */
   deleteSamples(): Promise<{ deleted: number }> {
-    return deleteSamples(this.db, this.types);
+    return this.lock.run(() => deleteSamples(this.db, this.types));
   }
 
   rebuildIndex(): Promise<{ cards: number }> {

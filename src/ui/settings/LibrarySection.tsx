@@ -98,6 +98,8 @@ export function LibrarySection() {
   const backupNow = async () => {
     setDone(null);
     setNote(null);
+    // The edit still being typed goes into the backup too.
+    await pendingSaves.flush();
     try {
       const r = await repos.backup.backupNow(progress('Backing up', () => repos.backup.cancel(), false));
       if (r) {

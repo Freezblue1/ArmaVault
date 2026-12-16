@@ -70,7 +70,7 @@ export interface Repositories {
   typeEdit: TypeEditRepo;
   wiki: WikiImporter;
   trash: TrashRepo;
-  /** Held by backups; Delete forever, Empty Trash and media cleanup wait for it. */
+  /** Held by backups; Delete forever, Empty Trash, Delete sample data and media cleanup wait for it. */
   maintenanceLock: ExclusiveLock;
   backup: BackupService;
   libraryOps: LibraryOps;
@@ -94,7 +94,7 @@ export function createRepositories(db: SqlDriver, opts: { ids?: IdGen; clock?: C
     tags: new TagRepo(db, ids, clock),
     collections: new CollectionRepo(db, ids, clock),
     smart: new SmartCollectionRepo(db, ids, clock),
-    maintenance: new MaintenanceRepo(db, cardTypes, () => repos),
+    maintenance: new MaintenanceRepo(db, cardTypes, () => repos, maintenanceLock),
     relations: new RelationRepo(db, ids, clock),
     graph: new GraphRepo(db, ids, clock, covers),
     timeline: new TimelineRepo(db, library, clock),

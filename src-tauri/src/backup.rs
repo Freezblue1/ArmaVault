@@ -83,7 +83,9 @@ pub fn write_zip(
             }
             progress(i as u64 + 2, total);
         }
-        zip.finish().map_err(|e| e.to_string())?.flush().map_err(|e| e.to_string())?;
+        // On disk before the rename: a drive pulled right after must not leave a broken .zip under the final name.
+        let file = zip.finish().map_err(|e| e.to_string())?.into_inner().map_err(|e| e.to_string())?;
+        file.sync_all().map_err(|e| e.to_string())?;
         Ok(missing)
     })();
     let _ = std::fs::remove_file(db_copy);

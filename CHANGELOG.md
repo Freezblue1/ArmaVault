@@ -5,6 +5,13 @@ All notable changes to Armory Codex are recorded here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- **Back up now** first saves the text you're still typing, so the backup has your latest edit.
+- A finished backup is written to disk before it gets its final name, so pulling a USB drive right
+  after it finishes can't leave a broken .zip behind.
+- **Delete sample data** waits for a running backup to finish. Before, a few pictures could be left
+  out of a backup made at that moment.
+
 ## [0.6.0] - 2026-12-15 — Phase 6: Comparison, custom types, Wikipedia import, backup and the Trash
 
 ### Added — Round D: Backup, the Trash, moving the library, installer

@@ -96,3 +96,21 @@ describe('sample data', () => {
     expect(idx).toEqual([]);
   });
 });
+
+describe('Delete sample data and backups', () => {
+  it('waits while a backup holds the maintenance lock', async () => {
+    const { db, repos } = await makeTestRepos();
+    await loadSamples(repos, db);
+    let release!: () => void;
+    const held = repos.maintenanceLock.run(() => new Promise<void>((r) => (release = r)));
+    let done = false;
+    const p = repos.maintenance.deleteSamples().then(() => (done = true));
+    await new Promise((r) => setTimeout(r, 30));
+    expect(done).toBe(false);
+    expect(await countSamples(db)).toBeGreaterThan(0);
+    release();
+    await held;
+    await p;
+    expect(await countSamples(db)).toBe(0);
+  });
+});

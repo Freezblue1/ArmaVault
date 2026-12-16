@@ -6,6 +6,7 @@ import { makeTestRepos, manualClock } from '../../helpers/test-db';
 import { FakeLibraryHost } from '../../helpers/fake-library-host';
 import { pngBytes } from '../../helpers/images';
 import { MIGRATIONS } from '../../../src/core/db/migrations';
+import { pendingSaves } from '../../../src/ui/pending-saves';
 
 const MAX = Math.max(...MIGRATIONS.map((m) => m.version));
 
@@ -52,6 +53,27 @@ describe('Settings → Library & backup', () => {
     expect(host.cancelled).toBe(true);
     stop(new Error('Cancelled'));
     expect(await screen.findByText('Backup cancelled.')).toBeInTheDocument();
+  });
+
+  it('saves an edit still being typed before backing up', async () => {
+    const { host, repos } = await setup();
+    // An editor with a debounced save: flushing starts the save, which lands a moment later.
+    const off = pendingSaves.onFlush(() => {
+      void pendingSaves.track(new Promise<void>((r) => setTimeout(() => {
+        host.calls.push({ fn: 'editSaved', args: [] });
+        r();
+      }, 20)));
+    });
+    try {
+      const { user } = await renderApp('/settings', repos);
+      await user.click(await screen.findByTestId('backup-now'));
+      expect(await screen.findByTestId('backup-done')).toBeInTheDocument();
+      const order = host.calls.map((c) => c.fn);
+      expect(order).toContain('editSaved');
+      expect(order.indexOf('editSaved')).toBeLessThan(order.indexOf('writeBackup'));
+    } finally {
+      off();
+    }
   });
 
   it('keeps the rest of the app usable while backing up', async () => {
