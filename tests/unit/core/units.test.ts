@@ -98,3 +98,21 @@ it('converts yards, feet per second and kW/t', () => {
   expect(fromSI(780, 'ft_s')).toBeCloseTo(2559.06, 2);
   expect(formatQuantity(20, 'kW_t')).toBe('20 kW/t');
 });
+
+describe('tank units', () => {
+  it('converts torque, fuel consumption, percent and time', async () => {
+    const { imperialOf, unitLabel } = await import('../../../src/core/units/units');
+    const { defaultUnits } = await import('../../../src/core/units/prefs');
+    expect(toSI(1, 'N_m')).toBe(1);
+    expect(fromSI(toSI(100, 'lb_ft'), 'N_m')).toBeCloseTo(135.58, 2);
+    expect(fromSI(toSI(50, 'L_100km'), 'gal_us_100mi')).toBeCloseTo(21.26, 2);
+    expect(imperialOf('N_m')).toBe('lb_ft');
+    expect(imperialOf('L_100km')).toBe('gal_us_100mi');
+    expect(imperialOf('pct')).toBe('pct');
+    expect(imperialOf('s')).toBe('s');
+    expect(imperialOf('h')).toBe('h');
+    expect(fromSI(toSI(2, 'h'), 's')).toBe(7200);
+    expect(unitLabel('N_m')).toBe('N·m');
+    expect(defaultUnits('torque')).toEqual({ metric: 'N_m', imperial: 'lb_ft' });
+  });
+});

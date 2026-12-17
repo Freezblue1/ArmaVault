@@ -24,6 +24,10 @@ export type Quantity =
   | 'power_to_weight'
   | 'wing_loading'
   | 'rate_of_fire'
+  | 'torque'
+  | 'fuel_consumption'
+  | 'percent'
+  | 'time'
   | 'count';
 
 export type UnitSystem = 'metric' | 'imperial';

@@ -25,7 +25,8 @@ export const QUANTITY_OPTIONS: { value: Quantity; label: string }[] = [
   { value: 'force', label: 'Thrust (force)' }, { value: 'speed', label: 'Speed' }, { value: 'climb_rate', label: 'Climb rate' },
   { value: 'velocity', label: 'Velocity' }, { value: 'pressure', label: 'Pressure' }, { value: 'area', label: 'Area' },
   { value: 'volume', label: 'Volume' }, { value: 'angle', label: 'Angle' }, { value: 'rate_of_fire', label: 'Rate of fire' },
-  { value: 'count', label: 'Count' },
+  { value: 'torque', label: 'Torque' }, { value: 'fuel_consumption', label: 'Fuel consumption' }, { value: 'percent', label: 'Percent' },
+  { value: 'time', label: 'Time' }, { value: 'count', label: 'Count' },
 ];
 
 /** Display units that suit a quantity: its presets first, then every unit of that quantity. */

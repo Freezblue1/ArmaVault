@@ -5,8 +5,9 @@ export type UnitDef = { label: string; quantity: Quantity; /** SI value = value 
 const u = (label: string, quantity: Quantity, factor: number): UnitDef => ({ label, quantity, factor });
 
 /**
- * Display units. Values are stored in SI, except angles (degrees), wing loading (kg/m²)
- * and rate of fire (rounds/min), which are stored in those conventional units.
+ * Display units. Values are stored in SI, except angles (degrees), wing loading (kg/m²),
+ * rate of fire (rounds/min), fuel consumption (L/100 km) and percent, which are stored in those
+ * conventional units.
  */
 export const UNITS: Record<string, UnitDef> = {
   mm: u('mm', 'length', 0.001),
@@ -52,6 +53,13 @@ export const UNITS: Record<string, UnitDef> = {
   lb_ft2: u('lb/ft²', 'wing_loading', 4.88242763),
   rpm: u('rpm', 'rate_of_fire', 1),
   count: u('', 'count', 1),
+  N_m: u('N·m', 'torque', 1),
+  lb_ft: u('lb·ft', 'torque', 1.3558179483314004),
+  L_100km: u('L/100 km', 'fuel_consumption', 1),
+  gal_us_100mi: u('US gal/100 mi', 'fuel_consumption', 3.785411784 / 1.609344),
+  pct: u('%', 'percent', 1),
+  s: u('s', 'time', 1),
+  h: u('h', 'time', 3600),
 };
 
 function unit(key: string): UnitDef {
@@ -77,6 +85,7 @@ const IMPERIAL: Record<string, string> = {
   mm: 'in', m: 'ft', km: 'mi', kg: 'lb', t: 'short_ton', hp_metric: 'hp_mech', kW: 'hp_mech',
   kN: 'lbf', km_h: 'mph', kg_cm2: 'psi', m_s: 'ft_min', m2: 'ft2', L: 'gal_us', deg: 'deg',
   hp_t: 'hp_short_ton', kg_m2: 'lb_ft2', rpm: 'rpm', count: 'count',
+  N_m: 'lb_ft', L_100km: 'gal_us_100mi', pct: 'pct', s: 's', h: 'h',
 };
 
 /** The imperial display unit that pairs with a metric one. */
