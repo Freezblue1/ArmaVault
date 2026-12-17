@@ -25,7 +25,8 @@ export function SectionList(props: {
   const [deleting, setDeleting] = useState<{ group: FieldGroup; cards: number } | null>(null);
   const deleted = useQuery({ queryKey: ['types', 'deletedSections', type.key], queryFn: () => repos.typeEdit.deletedSections(type.key) });
   const common = useQuery({ queryKey: ['types', 'commonSections'], queryFn: () => repos.typeEdit.commonSections() });
-  const detached = (common.data ?? []).filter((c) => !type.groups.some((g) => g.key === c.key));
+  const allowed = useQuery({ queryKey: ['types', 'sharedSectionsFor', type.key], queryFn: () => repos.typeEdit.sharedSectionsFor(type.key) });
+  const detached = (common.data ?? []).filter((c) => (allowed.data ?? []).includes(c.key) && !type.groups.some((g) => g.key === c.key));
 
   const move = (g: FieldGroup, by: number) => {
     const at = type.groups.findIndex((x) => x.key === g.key);

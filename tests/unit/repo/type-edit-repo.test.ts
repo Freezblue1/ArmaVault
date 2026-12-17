@@ -145,6 +145,17 @@ describe('types and sections', () => {
     await expect(repos.typeEdit.detachSection('aircraft', 'origin')).rejects.toThrow('Built-in types keep their built-in sections');
   });
 
+  it('offers Tank none of the shared sections back', async () => {
+    const { repos } = await makeTestRepos();
+    await ship(repos);
+    const six = ['identity', 'origin', 'service', 'history', 'track_record', 'assessment'];
+    expect(await repos.typeEdit.sharedSectionsFor('tank')).toEqual([]);
+    expect(await repos.typeEdit.sharedSectionsFor('aircraft')).toEqual(six);
+    expect(await repos.typeEdit.sharedSectionsFor('ship')).toEqual(six);
+    await expect(repos.typeEdit.attachSection('tank', 'origin')).rejects.toThrow('Tank has its own sections for these.');
+    expect((await repos.cardTypes.get('tank')).groups.map((g) => g.key)).not.toContain('origin');
+  });
+
   it('lists the types using a section', async () => {
     const { repos } = await makeTestRepos();
     const names = (await repos.typeEdit.typesUsingSection('origin')).map((t) => t.name);

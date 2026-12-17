@@ -11,6 +11,7 @@ import { reindexReferrers, writeCardIndex } from '../search/index-store';
 
 /** The sections every vehicle-like type shares (Round B design §5). */
 import { COMMON_SECTIONS } from '../builtin/common';
+import { BUILTIN_TYPES } from '../builtin';
 
 export { COMMON_SECTIONS };
 const isCommon = (key: string) => (COMMON_SECTIONS as readonly string[]).includes(key);
@@ -269,8 +270,22 @@ export class TypeEditRepo {
     this.cardTypes.invalidate();
   }
 
+  /**
+   * The shared sections this type may show: for a built-in type, those its definition lists (Tank
+   * has its own sections for these facts, so none); for an owner's type, all six.
+   */
+  async sharedSectionsFor(typeKey: string): Promise<string[]> {
+    const type = await this.typeRow(typeKey);
+    if (type.is_builtin !== 1) return [...COMMON_SECTIONS];
+    const def = BUILTIN_TYPES.find((t) => t.key === typeKey);
+    return COMMON_SECTIONS.filter((k) => def?.groups.includes(k));
+  }
+
   async attachSection(typeKey: string, groupKey: string): Promise<void> {
     const type = await this.typeRow(typeKey);
+    if (isCommon(groupKey) && !(await this.sharedSectionsFor(typeKey)).includes(groupKey)) {
+      throw new Error(`${type.name} has its own sections for these.`);
+    }
     const g = await this.groupRow(groupKey);
     await this.db.transaction(async (tx) => {
       await this.attach(tx, type.id, g.id);

@@ -122,6 +122,21 @@ describe('type editor — sections and fields', () => {
     expect((await repos.cardTypes.get('helicopter')).groups.some((g) => g.key === 'track_record')).toBe(true);
   });
 
+  it('offers Tank no shared sections to add back', async () => {
+    await renderApp('/settings/types/tank');
+    await screen.findByTestId('section-tank_s01_identity');
+    await new Promise((r) => setTimeout(r, 150)); // let the shared-section list load
+    expect(screen.queryByTestId('attach-section')).toBeNull();
+  });
+
+  it('offers a custom type the shared section it detached', async () => {
+    const repos = await heli();
+    await repos.typeEdit.detachSection('helicopter', 'origin');
+    await renderApp('/settings/types/helicopter', repos);
+    const select = await screen.findByTestId('attach-section');
+    expect(within(select).getAllByRole('option').map((o) => o.textContent)).toEqual(['Add a shared section back…', 'Origin']);
+  });
+
   it('offers no detach or delete for the built-in sections of a built-in type', async () => {
     const { user } = await renderApp('/settings/types/aircraft');
     await user.click(await screen.findByTestId('section-origin'));
