@@ -105,11 +105,11 @@ describe('marker numbers', () => {
       armor: { v: [{ _id: 'r1', zone: { v: 'x' }, thickness: { v: 80, cites: [c1] } }, { _id: 'r2', thickness: { v: 30, cites: [c2] } }] },
     };
     const n = citationNumbers(tank, data);
-    // History comes first on the card (its group precedes the tank groups).
+    // Reading order follows the sections: History notes (1), then Basic specs, then Armor.
     expect(n.get(textCiteKey('history'))).toBe(1);
-    expect(n.get('c:armor|r1|thickness')).toBe(3);
-    expect(n.get('c:armor|r2|thickness')).toBe(4);
-    expect(n.get('f:combat_weight')).toBe(5);
+    expect(n.get('f:combat_weight')).toBe(3);
+    expect(n.get('c:armor|r1|thickness')).toBe(5);
+    expect(n.get('c:armor|r2|thickness')).toBe(6);
     expect(textCitationRuns(history)).toEqual([{ sourceId: 's1' }, { sourceId: 's2' }]);
     expect(collectCitations(tank, data).filter((c) => c.location === 'text')).toHaveLength(2);
   });

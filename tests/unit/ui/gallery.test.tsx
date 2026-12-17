@@ -65,8 +65,8 @@ describe('gallery', () => {
 
   it('ignores pastes inside text boxes', async () => {
     const { user } = await setup();
-    await user.click(screen.getByRole('button', { name: 'Edit Nickname' }));
-    const box = screen.getByRole('textbox', { name: 'Nickname' });
+    await user.click(screen.getByRole('button', { name: 'Edit Nicknames' }));
+    const box = screen.getByRole('textbox', { name: 'Nicknames' });
     const event = new Event('paste', { bubbles: true, cancelable: true });
     const f = file(pngBytes(20, 20), 'x.png', 'image/png');
     Object.defineProperty(event, 'clipboardData', { value: { items: [{ kind: 'file', type: f.type, getAsFile: () => f }], files: [f] } });

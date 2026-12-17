@@ -1,7 +1,7 @@
 import type { SqlDriver } from '../db/driver';
 import type { Clock, IdGen } from '../ids';
 import { foldText } from '../text';
-import { BUILTIN_CHOICE_LISTS, BUILTIN_GROUPS, BUILTIN_TYPES } from './index';
+import { CURRENT_DEFS, type BuiltinDefs } from './index';
 import { BUILTIN_RELATION_TYPES } from './relation-types';
 
 /** The row holding this key, and whether it is built-in (an owner-made row is never adopted). */
@@ -15,12 +15,13 @@ async function rowByKey(db: SqlDriver, table: string, key: string): Promise<{ id
  * key. Missing records are inserted. Existing built-in fields get their kind and config from code
  * (code owns their structure) but keep the user's label, hidden flag and order. User-added
  * records are never touched: a built-in whose key an owner's record already holds is skipped.
+ * `defs` defaults to this version's definitions (tests pass older ones to build an old library).
  */
-export async function installBuiltins(db: SqlDriver, ids: IdGen, clock: Clock): Promise<void> {
+export async function installBuiltins(db: SqlDriver, ids: IdGen, clock: Clock, defs: BuiltinDefs = CURRENT_DEFS): Promise<void> {
   await db.transaction(async (tx) => {
     const now = clock();
 
-    for (const list of BUILTIN_CHOICE_LISTS) {
+    for (const list of defs.lists) {
       const found = await rowByKey(tx, 'choice_list', list.key);
       if (found?.owned) continue;
       let listId = found?.id;
@@ -42,7 +43,7 @@ export async function installBuiltins(db: SqlDriver, ids: IdGen, clock: Clock): 
       }
     }
 
-    for (const [gi, group] of BUILTIN_GROUPS.entries()) {
+    for (const [gi, group] of defs.groups.entries()) {
       const found = await rowByKey(tx, 'field_group', group.key);
       if (found?.owned) continue;
       let groupId = found?.id;
@@ -76,7 +77,7 @@ export async function installBuiltins(db: SqlDriver, ids: IdGen, clock: Clock): 
       );
     }
 
-    for (const [ti, type] of BUILTIN_TYPES.entries()) {
+    for (const [ti, type] of defs.types.entries()) {
       const found = await rowByKey(tx, 'card_type', type.key);
       if (found?.owned) continue;
       let typeId = found?.id;

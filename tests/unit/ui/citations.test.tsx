@@ -52,12 +52,13 @@ describe('citations', () => {
     await waitFor(async () => expect(((await repos.cards.get(card.id))!.data.armor!.v as Row[])[0]!.thickness).toMatchObject({ v: 0.085, cites: [{ page: '12' }] }));
     expect(within(screen.getByTestId('cell-armor-0-thickness')).getByTestId('cite-marker')).toHaveTextContent('1');
 
-    // Cite the combat weight with the existing source: numbered after the armor cell.
+    // Cite the combat weight with the existing source: Basic specs come before Armor, so it takes 1.
     await user.click(screen.getByTestId('cite-combat_weight'));
     const pop = await screen.findByTestId('cite-popover');
     await user.click(await within(pop).findByTestId(`source-option-${source!.id}`));
     await user.click(within(pop).getByTestId('cite-save'));
-    expect(await within(screen.getByTestId('field-combat_weight')).findByTestId('cite-marker')).toHaveTextContent('2');
+    expect(await within(screen.getByTestId('field-combat_weight')).findByTestId('cite-marker')).toHaveTextContent('1');
+    expect(within(screen.getByTestId('cell-armor-0-thickness')).getByTestId('cite-marker')).toHaveTextContent('2');
 
     // Remove it again from the popover.
     await user.click(screen.getByTestId('cite-combat_weight'));
@@ -89,9 +90,9 @@ describe('citations', () => {
     await user.click(within(pop).getByTestId('cite-save'));
 
     expect(await within(screen.getByTestId('field-history')).findByTestId('cite-marker')).toHaveTextContent('1');
-    await waitFor(async () => expect(await repos.sources.citedBy(s.id)).toEqual([expect.objectContaining({ location: 'text', label: 'History' })]), { timeout: 3000 });
+    await waitFor(async () => expect(await repos.sources.citedBy(s.id)).toEqual([expect.objectContaining({ location: 'text', label: 'Identity and history notes' })]), { timeout: 3000 });
 
     await user.click(within(screen.getByTestId('field-history')).getByTestId('cite-marker'));
-    expect(await screen.findByTestId('source-cited-by')).toHaveTextContent('in History');
+    expect(await screen.findByTestId('source-cited-by')).toHaveTextContent('in Identity and history notes');
   });
 });

@@ -81,7 +81,7 @@ describe('type editor — sections and fields', () => {
     const origin = await screen.findByTestId('section-origin');
     await waitFor(() => expect(origin).toHaveTextContent('shared'));
     await user.click(origin);
-    expect(await screen.findByTestId('section-shared-note')).toHaveTextContent('Origin — also on Tank, Aircraft, Gun, Engine');
+    expect(await screen.findByTestId('section-shared-note')).toHaveTextContent('Origin — also on Aircraft, Gun, Engine');
   });
 
   it('adds, renames, reorders, deletes and restores a section', async () => {
@@ -123,7 +123,7 @@ describe('type editor — sections and fields', () => {
   });
 
   it('offers no detach or delete for the built-in sections of a built-in type', async () => {
-    const { user } = await renderApp('/settings/types/tank');
+    const { user } = await renderApp('/settings/types/aircraft');
     await user.click(await screen.findByTestId('section-origin'));
     expect(screen.queryByTestId(/^detach-section-/)).toBeNull();
     expect(screen.queryByTestId(/^delete-section-/)).toBeNull();

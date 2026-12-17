@@ -9,14 +9,14 @@ import { defaultPrecision, defaultUnits } from '../../../src/core/units/prefs';
 describe('type storage', () => {
   it('reads copied_from and tile_fields', async () => {
     const { db, repos } = await makeTestRepos();
-    await db.execute("UPDATE field_group SET copied_from = 'aircraft_performance' WHERE key = 'tank_mobility'");
+    await db.execute("UPDATE field_group SET copied_from = 'aircraft_performance' WHERE key = 'tank_s03_mobility'");
     await db.execute(`UPDATE card_type SET tile_fields = '["crew"]' WHERE key = 'tank'`);
     repos.cardTypes.invalidate();
     const tank = await repos.cardTypes.get('tank');
-    const mobility = tank.groups.find((g) => g.key === 'tank_mobility')!;
+    const mobility = tank.groups.find((g) => g.key === 'tank_s03_mobility')!;
     expect(mobility.copiedFrom).toBe('aircraft_performance');
     expect(mobility.isBuiltin).toBe(true);
-    expect(tank.groups.find((g) => g.key === 'origin')!.copiedFrom).toBeNull();
+    expect(tank.groups.find((g) => g.key === 'tank_s01_identity')!.copiedFrom).toBeNull();
     expect(tank.tileFields).toEqual(['crew']);
     expect((await repos.cardTypes.get('aircraft')).tileFields).toBeNull();
     expect((await repos.cardTypes.list()).find((t) => t.key === 'tank')!.tileFields).toEqual(['crew']);
@@ -114,7 +114,7 @@ describe('types and sections', () => {
     await repos.typeEdit.deleteType('ship');
     expect((await repos.cardTypes.list()).map((t) => t.key)).not.toContain('ship');
     await expect(repos.choices.allowsQuickAdd('roles_ship')).resolves.toBe(false);
-    expect((await repos.cardTypes.get('tank')).groups.map((g) => g.key)).toContain('origin');
+    expect((await repos.cardTypes.get('aircraft')).groups.map((g) => g.key)).toContain('origin');
   });
 
   it('adds, renames, moves and deletes an owner section', async () => {
@@ -126,13 +126,13 @@ describe('types and sections', () => {
     await repos.typeEdit.moveSection('ship', 'c_ship_armament', 0);
     expect((await repos.cardTypes.get('ship')).groups[0]!.key).toBe('c_ship_armament');
     await repos.typeEdit.renameSection('origin', 'Provenance');
-    expect((await repos.cardTypes.get('tank')).groups.find((x) => x.key === 'origin')!.label).toBe('Provenance');
+    expect((await repos.cardTypes.get('aircraft')).groups.find((x) => x.key === 'origin')!.label).toBe('Provenance');
     await repos.typeEdit.deleteSection('ship', 'c_ship_armament');
     expect((await repos.cardTypes.get('ship')).groups.map((x) => x.key)).not.toContain('c_ship_armament');
     expect(await repos.typeEdit.deletedSections('ship')).toEqual([{ key: 'c_ship_armament', label: 'Armament' }]);
     await repos.typeEdit.restoreSection('ship', 'c_ship_armament');
     expect((await repos.cardTypes.get('ship')).groups[0]!.key).toBe('c_ship_armament');
-    await expect(repos.typeEdit.deleteSection('tank', 'origin')).rejects.toThrow('Built-in sections can’t be deleted');
+    await expect(repos.typeEdit.deleteSection('tank', 'tank_s01_identity')).rejects.toThrow('Built-in sections can’t be deleted');
   });
 
   it('detaches and re-attaches common sections on custom types only', async () => {
@@ -142,14 +142,15 @@ describe('types and sections', () => {
     expect((await repos.cardTypes.get('ship')).groups.map((g) => g.key)).not.toContain('track_record');
     await repos.typeEdit.attachSection('ship', 'track_record');
     expect((await repos.cardTypes.get('ship')).groups.map((g) => g.key)).toContain('track_record');
-    await expect(repos.typeEdit.detachSection('tank', 'origin')).rejects.toThrow('Built-in types keep their built-in sections');
+    await expect(repos.typeEdit.detachSection('aircraft', 'origin')).rejects.toThrow('Built-in types keep their built-in sections');
   });
 
   it('lists the types using a section', async () => {
     const { repos } = await makeTestRepos();
     const names = (await repos.typeEdit.typesUsingSection('origin')).map((t) => t.name);
-    expect(names).toEqual(expect.arrayContaining(['Tank', 'Aircraft', 'Gun', 'Engine']));
+    expect(names).toEqual(expect.arrayContaining(['Aircraft', 'Gun', 'Engine']));
     expect(names).not.toContain('Conflict');
+    expect(names).not.toContain('Tank');
   });
 });
 
@@ -179,7 +180,7 @@ describe('fields', () => {
   it('refuses a label already used on another type of the section', async () => {
     const { repos } = await makeTestRepos();
     await expect(repos.typeEdit.addField('origin', { label: 'crew', kind: 'number', config: { quantity: 'count', unit: { metric: 'count', imperial: 'count' } } }))
-      .rejects.toThrow('Another field on Tank is already called "Crew"');
+      .rejects.toThrow('Another field on Aircraft is already called "Crew"');
   });
 
   it('keeps keys unique against deleted fields', async () => {

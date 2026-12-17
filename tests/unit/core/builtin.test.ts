@@ -2,6 +2,10 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { makeTestDb } from '../../helpers/test-db';
 import { installBuiltins } from '../../../src/core/builtin/install';
 import { BUILTIN_CHOICE_LISTS, BUILTIN_GROUPS, BUILTIN_TYPES } from '../../../src/core/builtin';
+import { TANK, TANK_SECTION_KEYS } from '../../../src/core/builtin/types/tank';
+import { LEGACY_DEFS, LEGACY_TANK } from '../../../src/core/builtin/legacy/tank-v1';
+import { importableKeys } from '../../../src/core/wiki/candidates';
+import { foldText } from '../../../src/core/text';
 import { defaultClock, defaultIdGen } from '../../../src/core/ids';
 import type { SqlDriver } from '../../../src/core/db/driver';
 import {
@@ -167,10 +171,7 @@ describe('installBuiltins', () => {
          JOIN field_group g ON g.id = ctg.field_group_id
         WHERE t.key = 'tank' ORDER BY ctg.sort_order`,
     );
-    expect(rows.map((r) => r.key)).toEqual([
-      'identity', 'origin', 'service', 'history', 'track_record', 'assessment',
-      'tank_offense', 'tank_defense', 'tank_mobility', 'tank_crew_dims',
-    ]);
+    expect(rows.map((r) => r.key)).toEqual([...TANK_SECTION_KEYS]);
   });
 
   it('is idempotent', async () => {
@@ -194,5 +195,75 @@ describe('installBuiltins', () => {
     );
     await installBuiltins(db, defaultIdGen, defaultClock);
     expect(await db.query("SELECT id FROM choice_item WHERE id = 'u1'")).toHaveLength(1);
+  });
+});
+
+describe('the Tank template (twelve sections)', () => {
+  const LABELS = [
+    'Identity and history', 'Basic specs', 'Mobility', 'Armor', 'Firepower', 'Crew and ergonomics', 'Combat record',
+    'Variants and derivatives', 'Operators and exports', 'Modernizations and conversions', 'Comparison and assessment',
+    'Legacy and preservation',
+  ];
+  const sections = () => TANK.groups.map((g) => BUILTIN_GROUPS.find((x) => x.key === g)!);
+  const keys = () => new Set(fieldsOf('tank').map((f) => f.key));
+
+  it('gives Tank the owner’s twelve sections in order', () => {
+    expect(TANK.groups).toEqual([...TANK_SECTION_KEYS]);
+    expect(sections().map((g) => g.label)).toEqual(LABELS);
+  });
+
+  it('keeps every field key Tank had', () => {
+    const old = LEGACY_TANK.groups.flatMap((g) => LEGACY_DEFS.groups.find((x) => x.key === g)!.fields.map((f) => f.key));
+    expect(old.length).toBeGreaterThan(40);
+    for (const k of old) expect(keys().has(k), k).toBe(true);
+  });
+
+  it('adds the new fields', () => {
+    for (const k of [
+      'production_start', 'production_end', 'unit_cost', 'production', 'crew_positions', 'empty_weight', 'ground_clearance',
+      'gears_forward', 'gears_reverse', 'steering', 'fuel_capacity', 'fuel_consumption', 'track_width', 'road_wheels', 'gradient',
+      'side_slope', 'trench', 'vertical_step', 'fording', 'fording_snorkel', 'turning_radius', 'pivot_steer', 'amphibious',
+      'air_transportable', 'engine_change_time', 'weak_points', 'fire_suppression', 'loading', 'reload_time', 'practical_rof',
+      'elevation', 'depression', 'traverse_drive', 'traverse_time', 'rangefinder', 'night_vision', 'radio', 'ammo_storage',
+      'ammo_location', 'variants', 'upgrades', 'survivors',
+    ]) expect(keys().has(k), k).toBe(true);
+    for (const k of ['fuel', 'ammo_load', 'rate_of_fire']) expect(keys().has(k), k).toBe(false);
+  });
+
+  it('ends every section with its notes box', () => {
+    for (const g of sections()) {
+      const last = g.fields[g.fields.length - 1]!;
+      expect(last.kind, g.key).toBe('rich_text');
+      expect(last.label).toBe(`${g.label} notes`);
+      expect((last.config as { placeholder?: string }).placeholder ?? '').not.toBe('');
+    }
+  });
+
+  it('labels are unique on Tank', () => {
+    const labels = fieldsOf('tank').map((f) => foldText(f.label));
+    expect(new Set(labels).size).toBe(labels.length);
+  });
+
+  it('engines rows gain net power and torque; operators gain quantity and acquired', () => {
+    const cols = (k: string) => {
+      const f = fieldsOf('tank').find((x) => x.key === k)!;
+      return isRowsConfig(f.config) ? f.config.columns.map((c) => c.key) : [];
+    };
+    expect(cols('engines')).toEqual(expect.arrayContaining(['engine', 'count', 'power_each', 'power_net', 'torque']));
+    expect(cols('operators')).toEqual(expect.arrayContaining(['nation', 'from', 'to', 'quantity', 'acquired', 'notes']));
+  });
+
+  it('Wikipedia import still fills Tank', () => {
+    const importable = importableKeys();
+    for (const k of [
+      'crew', 'combat_weight', 'length_hull', 'length_gun', 'width', 'height', 'speed_road', 'speed_offroad', 'range_road',
+      'range_offroad', 'engines', 'main_guns', 'secondary_weapons', 'suspension', 'transmission', 'number_built', 'nations',
+    ]) expect(importable.has(k) && keys().has(k), k).toBe(true);
+    expect(importable.has('practical_rof')).toBe(false);
+  });
+
+  it('Aircraft still shows the shared sections', () => {
+    expect(BUILTIN_TYPES.find((t) => t.key === 'aircraft')!.groups.slice(0, 6))
+      .toEqual(['identity', 'origin', 'service', 'history', 'track_record', 'assessment']);
   });
 });

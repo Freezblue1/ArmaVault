@@ -71,7 +71,7 @@ describe('rich text field', () => {
 
   it('shows no guide text when the field has none', async () => {
     const { repos } = await makeTestRepos();
-    const card = await repos.cards.create({ typeKey: 'tank', name: 'Tiger I' });
+    const card = await repos.cards.create({ typeKey: 'aircraft', name: 'Bf 109 G-6' });
     await renderApp(`/card/${card.id}`, repos);
     const field = await screen.findByTestId('field-history');
     await screen.findAllByRole('textbox');

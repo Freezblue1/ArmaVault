@@ -83,10 +83,10 @@ describe('extractRefs', () => {
       engagements: { v: [{ _id: 'k', conflict: { v: 'kursk' } }] },
     };
     expect(extractRefs(tank, data)).toEqual([
-      { fieldPath: 'engagements.conflict', targetId: 'kursk' },
+      { fieldPath: 'engines.engine', targetId: 'hl230' },
       { fieldPath: 'main_guns.gun', targetId: 'kwk36' },
       { fieldPath: 'main_guns.gun', targetId: 'mg34' },
-      { fieldPath: 'engines.engine', targetId: 'hl230' },
+      { fieldPath: 'engagements.conflict', targetId: 'kursk' },
     ]);
   });
 

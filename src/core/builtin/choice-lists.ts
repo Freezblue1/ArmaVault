@@ -51,7 +51,7 @@ export const BUILTIN_CHOICE_LISTS: BuiltinChoiceList[] = [
   ], true),
   list('angle_refs', 'Angle measured from', ['Vertical', 'Horizontal']),
   list('armor_types', 'Armor types', [
-    ['rha', 'RHA'], 'Cast', 'Face-hardened', 'Spaced', 'Composite', ['era', 'ERA'], ['nera', 'NERA'], 'Slat', 'Riveted',
+    ['rha', 'RHA'], 'Cast', 'Face-hardened', 'Spaced', 'Composite', ['era', 'ERA'], ['nera', 'NERA'], 'Slat', 'Riveted', 'Welded', ['applique', 'Appliqué'],
   ], true),
   list('nbc', 'NBC protection', ['None', 'Collective', 'Overpressure', 'Unknown']),
   list('suspension', 'Suspension types', [], true),
@@ -69,4 +69,19 @@ export const BUILTIN_CHOICE_LISTS: BuiltinChoiceList[] = [
   list('cooling', 'Cooling', ['Liquid', 'Air']),
   list('conflict_kinds', 'Conflict kinds', ['War', ['theater', 'Theater / campaign'], 'Battle', 'Operation']),
   list('yes_no', 'Yes / No', ['Yes', 'No']),
+  list('steering_types', 'Steering types', [
+    'Clutch-brake', 'Controlled differential', 'Double differential', 'Triple differential', 'Regenerative', 'Hydrostatic',
+  ], true),
+  list('fire_suppression', 'Fire suppression', [
+    'None', 'Hand extinguishers', ['auto_engine', 'Automatic (engine)'], ['auto_engine_crew', 'Automatic (engine and crew)'],
+  ]),
+  list('loading', 'Loading', ['Manual', 'Autoloader']),
+  list('traverse_drives', 'Turret drives', ['Manual', 'Hydraulic', 'Electric', 'Electro-hydraulic'], true),
+  list('rangefinders', 'Rangefinders', ['None', 'Stadiametric', 'Coincidence', 'Stereoscopic', 'Laser'], true),
+  list('night_vision', 'Night vision', ['None', 'Active infrared', 'Image intensifier', 'Thermal'], true),
+  list('ammo_storage', 'Ammunition storage', ['Dry', 'Wet', 'Armored bins', 'Isolated with blow-out panels', 'Carousel'], true),
+  list('variant_kinds', 'Variant kinds', [
+    'Prototype', 'Sub-model', 'Specialized', 'Chassis derivative', 'Field modification', 'Upgrade kit',
+  ], true),
+  list('acquisition', 'Acquired by', ['New production', 'Purchase', 'Aid', 'Capture', 'Surplus', 'Transfer'], true),
 ];

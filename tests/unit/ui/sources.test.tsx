@@ -32,7 +32,7 @@ describe('sources pages', () => {
     const { user } = await renderApp(`/sources/${jentz.id}`, repos);
     const cited = await screen.findByTestId('source-cited-by');
     await waitFor(() => expect(cited).toHaveTextContent(/Panther.*Combat weight/));
-    expect(cited).toHaveTextContent('in History');
+    expect(cited).toHaveTextContent('in Identity and history notes');
     expect(within(cited).getAllByRole('link')[0]).toHaveAttribute('href', `/card/${card.id}`);
 
     const publisher = screen.getByLabelText('Publisher');

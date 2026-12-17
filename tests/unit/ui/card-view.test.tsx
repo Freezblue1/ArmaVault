@@ -11,8 +11,9 @@ describe('card view', () => {
     await screen.findByTestId('card-name');
     const keys = screen.getAllByTestId(/^section-/).map((el) => el.dataset.testid);
     expect(keys).toEqual([
-      'section-identity', 'section-origin', 'section-service', 'section-history', 'section-track_record',
-      'section-assessment', 'section-tank_offense', 'section-tank_defense', 'section-tank_mobility', 'section-tank_crew_dims',
+      'section-tank_s01_identity', 'section-tank_s02_specs', 'section-tank_s03_mobility', 'section-tank_s04_armor',
+      'section-tank_s05_firepower', 'section-tank_s06_crew', 'section-tank_s07_combat', 'section-tank_s08_variants',
+      'section-tank_s09_operators', 'section-tank_s10_upgrades', 'section-tank_s11_assessment', 'section-tank_s12_legacy',
     ]);
   });
 
@@ -32,12 +33,12 @@ describe('card view', () => {
     const { repos } = await makeTestRepos();
     const a = await repos.cards.create({ typeKey: 'tank', name: 'Tiger I' });
     const first = await renderApp(`/card/${a.id}`, repos);
-    const head = within(await screen.findByTestId('section-history')).getByRole('button', { name: /^history/i });
+    const head = within(await screen.findByTestId('section-tank_s03_mobility')).getByRole('button', { name: /^mobility/i });
     await first.user.click(head);
     expect(head).toHaveAttribute('aria-expanded', 'false');
     first.unmount();
     await renderApp(`/card/${a.id}`, repos);
-    const again = within(await screen.findByTestId('section-history')).getByRole('button', { name: /^history/i });
+    const again = within(await screen.findByTestId('section-tank_s03_mobility')).getByRole('button', { name: /^mobility/i });
     expect(again).toHaveAttribute('aria-expanded', 'false');
   });
 

@@ -130,7 +130,7 @@ describe('citations on cards', () => {
 
     expect(await repos.sources.citedBy(s.id)).toEqual([
       { cardId: a.id, cardName: 'Panther', path: 'combat_weight', rowKey: null, label: 'Combat weight', location: 'field' },
-      { cardId: b.id, cardName: 'Tiger I', path: 'history', rowKey: null, label: 'History', location: 'text' },
+      { cardId: b.id, cardName: 'Tiger I', path: 'history', rowKey: null, label: 'Identity and history notes', location: 'text' },
     ]);
     expect(await repos.sources.usage(s.id)).toBe(2);
     expect((await repos.sources.list())[0]!.usage).toBe(2);
