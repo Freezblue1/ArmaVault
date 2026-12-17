@@ -10,6 +10,7 @@ import { computeCardValues, computeRowValue } from '../fields/compute';
 import { choiceList, formatComputedValue, formatFieldValue, isFieldValue, type FormatContext } from '../fields/format-value';
 import { formatQuantity } from '../units/format';
 import { displayUnit } from '../units/prefs';
+import { COMMON_SECTIONS } from '../builtin/common';
 
 export type CompareCell = { text: string | null; detail?: string; best?: true; linkId?: string };
 export type CompareRow = { key: string; label: string; cells: CompareCell[] };
@@ -27,7 +28,7 @@ export type CompareInput = {
 
 type Better = 'higher' | 'lower' | undefined;
 /** One column's view of a field: the card (if any) and its type. */
-type Col = { card: Card | undefined; type: CardType | undefined; group?: FieldGroup };
+type Col = { card: Card | undefined; type: CardType | undefined };
 /** A cell before winners are marked: the number used for comparing, if any. */
 type Draft = CompareCell & { num?: number };
 
@@ -216,49 +217,54 @@ function fieldRows(f: ColumnDef, cols: Col[], ctx: FormatContext, prefix: string
 const rootOf = (g: FieldGroup): string => g.copiedFrom ?? g.key;
 
 /**
- * Sections across the given types, in first-seen order, one per root (label of the first seen;
- * fields are the union by key, first-seen order). Each column sees a section only if its type has it.
+ * Sections across the given types, in first-seen order, one per root (label of the first seen).
+ * A field key appears once, in the first section that holds it: the same fact lines up in one row
+ * even when two types keep it in different sections (Tank template design §9).
  */
 function unionGroups(types: (CardType | undefined)[], skip: Set<string> = new Set()): FieldGroup[] {
   const seen = new Map<string, FieldGroup>();
+  const home = new Map<string, FieldGroup>();
   for (const t of types) {
     for (const g of t?.groups ?? []) {
       const root = rootOf(g);
       if (skip.has(root)) continue;
-      const known = seen.get(root);
-      if (!known) seen.set(root, { ...g, key: root, fields: [...g.fields] });
-      else {
-        for (const f of g.fields) {
-          const at = known.fields.findIndex((x) => x.key === f.key);
-          if (at < 0) known.fields.push(f);
-          else if (known.fields[at]!.hidden && !f.hidden) known.fields[at] = f;
+      let known = seen.get(root);
+      if (!known) seen.set(root, (known = { ...g, key: root, fields: [] }));
+      for (const f of g.fields) {
+        const at = home.get(f.key);
+        if (!at) {
+          known.fields.push(f);
+          home.set(f.key, known);
+          continue;
         }
+        const i = at.fields.findIndex((x) => x.key === f.key);
+        if (at.fields[i]!.hidden && !f.hidden) at.fields[i] = f;
       }
     }
   }
   return [...seen.values()];
 }
 
-/** Each column's own copy of the section, if its type has one. */
-const colsFor = (group: FieldGroup, cards: (Card | undefined)[], types: Record<string, CardType>): Col[] =>
-  cards.map((card) => {
-    const type = card ? types[card.typeKey] : undefined;
-    const own = type?.groups.find((g) => rootOf(g) === group.key);
-    return own ? { card, type, group: own } : { card: undefined, type: undefined };
-  });
+/** Whether a type shows a field (not hidden), in any of its sections. */
+const shows = (type: CardType | undefined, key: string): boolean =>
+  !!type?.groups.some((g) => g.fields.some((x) => x.key === key && !x.hidden));
 
-/** Columns for one field: a column whose section copy lacks (or hides) the field shows a dash. */
+const colsFor = (cards: (Card | undefined)[], types: Record<string, CardType>): Col[] =>
+  cards.map((card) => ({ card, type: card ? types[card.typeKey] : undefined }));
+
+/** Columns for one field: a column whose type lacks (or hides) the field shows a dash. */
 const colsForField = (f: ColumnDef, cols: Col[]): Col[] =>
-  cols.map((c) => (!c.group || c.group.fields.some((x) => x.key === f.key && !x.hidden) ? c : { card: undefined, type: undefined }));
+  cols.map((c) => (c.card && shows(c.type, f.key) ? c : { card: undefined, type: undefined }));
 
 export function buildComparison(input: CompareInput): ComparisonModel {
   const { cards, types, related, ctx } = input;
   const cardTypes = cards.map((c) => types[c.typeKey]);
-  const parentGroups = new Set(cardTypes.flatMap((t) => t?.groups.map(rootOf) ?? []));
+  // A followed card (the main gun) shows only its own sections, never the shared ones.
+  const parentGroups = new Set<string>([...COMMON_SECTIONS, ...cardTypes.flatMap((t) => t?.groups.map(rootOf) ?? [])]);
   const sections: CompareSection[] = [];
 
   for (const group of unionGroups(cardTypes)) {
-    const cols = colsFor(group, cards, types);
+    const cols = colsFor(cards, types);
     const fields = group.fields.filter((f) => !f.hidden);
     sections.push({ key: group.key, label: group.label, rows: fields.flatMap((f) => fieldRows(f, colsForField(f, cols), ctx, '')) });
 
@@ -276,7 +282,7 @@ export function buildComparison(input: CompareInput): ComparisonModel {
         cells: targets.map((t) => (t ? { text: t.name, linkId: t.id } : { text: null })),
       }];
       for (const g of unionGroups(targets.map((t) => (t ? types[t.typeKey] : undefined)), parentGroups)) {
-        const tCols = colsFor(g, targets, types);
+        const tCols = colsFor(targets, types);
         rows.push(...g.fields.filter((x) => !x.hidden).flatMap((x) => fieldRows(x, colsForField(x, tCols), ctx, prefix)));
       }
       sections.push({ key: `${group.key}.${f.key}`, label: f.label, rows });

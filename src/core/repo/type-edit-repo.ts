@@ -10,7 +10,9 @@ import type { CardTypeRepo } from './card-type-repo';
 import { reindexReferrers, writeCardIndex } from '../search/index-store';
 
 /** The sections every vehicle-like type shares (Round B design §5). */
-export const COMMON_SECTIONS = ['identity', 'origin', 'service', 'history', 'track_record', 'assessment'] as const;
+import { COMMON_SECTIONS } from '../builtin/common';
+
+export { COMMON_SECTIONS };
 const isCommon = (key: string) => (COMMON_SECTIONS as readonly string[]).includes(key);
 
 export type NewField = { label: string; kind: Exclude<FieldKind, 'computed'>; config: FieldConfig; help?: string };

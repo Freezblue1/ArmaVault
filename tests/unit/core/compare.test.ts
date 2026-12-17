@@ -113,10 +113,10 @@ describe('buildComparison', () => {
 
   it('follows the main gun and shows only its own groups', () => {
     const m = compare([tiger(), t34()], [kwk36(), f34()]);
-    const sec = m.sections.find((s) => s.key === 'tank_offense.main_guns')!;
+    const sec = m.sections.find((s) => s.key === 'tank_s05_firepower.main_guns')!;
     expect(sec.label).toBe('Main guns');
     const order = m.sections.map((s) => s.key);
-    expect(order.indexOf('tank_offense.main_guns')).toBe(order.indexOf('tank_offense') + 1);
+    expect(order.indexOf('tank_s05_firepower.main_guns')).toBe(order.indexOf('tank_s05_firepower') + 1);
     const name = row(m, 'main_guns>name');
     expect(name.label).toBe('Gun');
     expect(name.cells.map((c) => [c.text, c.linkId])).toEqual([[NAMES.g1, 'g1'], [NAMES.g2, 'g2']]);
@@ -165,6 +165,33 @@ describe('buildComparison', () => {
     expect(row(m, 'max_speed').cells[1]!.text).toBe('640 km/h');
     expect(row(m, 'speed_road').cells[1]!.text).toBeNull();
     expect(row(m, 'service_entry').cells[1]!.text).toBe('1937');
+  });
+
+  it('lines a tank and an aircraft up by key', () => {
+    const tank = card('tank', 'Tiger I', { nations: { v: ['de'] }, number_built: { v: 1347 }, rating: { v: 8 } });
+    const plane = card('aircraft', 'Bf 109', { nations: { v: ['de'] }, number_built: { v: 33984 }, rating: { v: 7 } });
+    const m = compare([tank, plane]);
+    for (const key of ['nations', 'number_built', 'rating']) {
+      expect(allRows(m).filter((r) => r.key === key), key).toHaveLength(1);
+      expect(row(m, key).cells.every((c) => c.text !== null), key).toBe(true);
+    }
+    const home = (key: string) => m.sections.find((s) => s.rows.some((r) => r.key === key))!.label;
+    expect(home('nations')).toBe('Identity and history');
+    expect(home('rating')).toBe('Comparison and assessment');
+  });
+
+  it('lines up a custom type copied from the old Tank', () => {
+    const specs = types.tank!.groups.find((g) => g.key === 'tank_s02_specs')!;
+    const old = { ...specs, key: 'c_ship_crew', label: 'Crew and dimensions', copiedFrom: 'tank_crew_dims', isBuiltin: false,
+      fields: specs.fields.filter((f) => f.key === 'crew') };
+    types.ship = { ...types.tank!, key: 'ship', name: 'Ship', groups: [old] };
+    try {
+      const m = compare([card('tank', 'Tiger I', { crew: { v: 5 } }), card('ship', 'Old copy', { crew: { v: 4 } })]);
+      expect(allRows(m).filter((r) => r.key === 'crew')).toHaveLength(1);
+      expect(row(m, 'crew').cells.map((c) => c.text)).toEqual(['5', '4']);
+    } finally {
+      delete types.ship;
+    }
   });
 
   it('copes with a missing or empty followed gun', () => {
