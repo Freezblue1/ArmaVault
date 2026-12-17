@@ -10,11 +10,11 @@ describe('Phase 5 leftovers in the UI', () => {
     const { repos } = await makeTestRepos();
     const s = await repos.sources.create({ kind: 'book', title: 'Jentz' });
     const card = await repos.cards.create({ typeKey: 'tank', name: 'Tiger I', data: { nickname: { v: 'Tiger' } } });
-    await repos.cards.setCitations(card.id, { field: 'crew' }, [{ sourceId: s.id }]);
+    await repos.cards.setCitations(card.id, { field: 'number_built' }, [{ sourceId: s.id }]);
     const { user } = await renderApp(`/card/${card.id}`, repos);
-    await screen.findByTestId('field-crew');
+    await screen.findByTestId('field-number_built');
     await user.click(screen.getByTestId('toggle-hide-empty'));
-    expect(screen.queryByTestId('field-crew')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('field-number_built')).not.toBeInTheDocument();
     expect(screen.getByTestId('field-nickname')).toBeInTheDocument();
   });
 

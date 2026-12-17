@@ -42,15 +42,46 @@ describe('card view', () => {
     expect(again).toHaveAttribute('aria-expanded', 'false');
   });
 
+  it('starts empty sections collapsed once something is filled', async () => {
+    const { repos } = await makeTestRepos();
+    const card = await repos.cards.create({ typeKey: 'tank', name: 'Tiger I', data: { crew: { v: 5 } } });
+    await renderApp(`/card/${card.id}`, repos);
+    const head = async (key: string, name: RegExp) => within(await screen.findByTestId(`section-${key}`)).getByRole('button', { name });
+    expect(await head('tank_s02_specs', /^basic specs/i)).toHaveAttribute('aria-expanded', 'true');
+    expect(await head('tank_s03_mobility', /^mobility/i)).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('shows every section open on a new card', async () => {
+    const { repos } = await makeTestRepos();
+    const card = await repos.cards.create({ typeKey: 'tank', name: 'New tank' });
+    await renderApp(`/card/${card.id}`, repos);
+    await screen.findByTestId('section-tank_s12_legacy');
+    const heads = screen.getAllByTestId(/^section-/).map((s) => within(s).getAllByRole('button')[0]!);
+    expect(heads.every((h) => h.getAttribute('aria-expanded') === 'true')).toBe(true);
+  });
+
+  it('keeps a section the owner opened open', async () => {
+    const { repos } = await makeTestRepos();
+    const card = await repos.cards.create({ typeKey: 'tank', name: 'Tiger I', data: { crew: { v: 5 } } });
+    const first = await renderApp(`/card/${card.id}`, repos);
+    const head = within(await screen.findByTestId('section-tank_s03_mobility')).getByRole('button', { name: /^mobility/i });
+    await first.user.click(head);
+    expect(head).toHaveAttribute('aria-expanded', 'true');
+    first.unmount();
+    await renderApp(`/card/${card.id}`, repos);
+    expect(within(await screen.findByTestId('section-tank_s03_mobility')).getByRole('button', { name: /^mobility/i }))
+      .toHaveAttribute('aria-expanded', 'true');
+  });
+
   it('hides empty fields in reading mode', async () => {
     const { repos } = await makeTestRepos();
     const card = await repos.cards.create({ typeKey: 'tank', name: 'Tiger I', data: { nickname: { v: 'Tiger' } } });
     const { user } = await renderApp(`/card/${card.id}`, repos);
-    await screen.findByTestId('field-crew');
+    await screen.findByTestId('field-alt_names');
     await user.click(screen.getByTestId('toggle-hide-empty'));
-    expect(screen.queryByTestId('field-crew')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('field-alt_names')).not.toBeInTheDocument();
     expect(screen.getByTestId('field-nickname')).toBeInTheDocument();
-    expect(screen.queryByTestId('section-tank_mobility')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('section-tank_s03_mobility')).not.toBeInTheDocument();
   });
 
   it('says so when the card does not exist', async () => {

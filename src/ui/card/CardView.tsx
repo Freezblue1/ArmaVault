@@ -5,11 +5,11 @@ import { RelatedPanel } from './RelatedPanel';
 import { AddToCollection, CardTags } from './CardTags';
 import { useToast } from './UndoToast';
 import { useQueryClient } from '@tanstack/react-query';
-import type { Card, CardType, FieldValue } from '../../core/domain/types';
+import type { Card, CardType, FieldGroup, FieldValue } from '../../core/domain/types';
 import { TypeIcon } from '../icons';
 import { invalidateCards, qk, useCard, useCardType, useChoices, useSetField, useUnitPrefs } from '../queries';
 import { useRepos } from '../repo-context';
-import { Section } from './Section';
+import { Section, isFieldEmpty } from './Section';
 import { Gallery } from '../gallery/Gallery';
 import { citationNumbers } from '../../core/citations/cites';
 import { importableKeys } from '../../core/wiki/candidates';
@@ -24,9 +24,10 @@ function useCollapsed(typeKey: string) {
       return {};
     }
   });
-  const toggle = (groupKey: string) => {
+  /** `shownCollapsed`: how the section looks now (it may be following the default, not a stored choice). */
+  const toggle = (groupKey: string, shownCollapsed: boolean) => {
     setCollapsed((prev) => {
-      const next = { ...prev, [groupKey]: !prev[groupKey] };
+      const next = { ...prev, [groupKey]: !shownCollapsed };
       localStorage.setItem(storageKey, JSON.stringify(next));
       return next;
     });
@@ -144,6 +145,11 @@ function CardBody(props: { card: Card; type: CardType }) {
   const setField = useSetField(card.id);
   const nations = useChoices('nations').data ?? [];
   const { collapsed, toggle } = useCollapsed(type.key);
+  // A section the owner hasn't opened or closed starts collapsed when it's empty and the card has
+  // something filled in; a brand-new card shows every section open (Tank template design §8).
+  const shown = (g: FieldGroup) => g.fields.filter((f) => !f.hidden);
+  const anyFilled = type.groups.some((g) => shown(g).some((f) => !isFieldEmpty(f, card)));
+  const startsCollapsed = (g: FieldGroup) => anyFilled && shown(g).every((f) => isFieldEmpty(f, card));
   const [hideEmpty, setHideEmpty] = useState(false);
   const cardNations = (card.data.nations?.v as string[] | undefined) ?? [];
   const nickname = typeof card.data.nickname?.v === 'string' ? card.data.nickname.v : null;
@@ -193,8 +199,8 @@ function CardBody(props: { card: Card; type: CardType }) {
             card={card}
             units={units}
             hideEmpty={hideEmpty}
-            collapsed={Boolean(collapsed[g.key])}
-            onToggle={() => toggle(g.key)}
+            collapsed={collapsed[g.key] ?? startsCollapsed(g)}
+            onToggle={() => toggle(g.key, collapsed[g.key] ?? startsCollapsed(g))}
             onFieldChange={async (key, value) => {
               await setField.mutateAsync({ key, value });
             }}
