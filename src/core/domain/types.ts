@@ -33,6 +33,8 @@ export type Quantity =
 export type UnitSystem = 'metric' | 'imperial';
 
 export type TextConfig = { multi?: boolean; placeholder?: string };
+/** `placeholder`: guide text shown in grey while the box is empty; never saved. */
+export type RichTextConfig = { placeholder?: string };
 export type NumberConfig = {
   quantity: Quantity;
   unit: Record<UnitSystem, string>;
@@ -61,6 +63,7 @@ export type ComputedConfig = {
 };
 export type FieldConfig =
   | TextConfig
+  | RichTextConfig
   | NumberConfig
   | ChoiceConfig
   | ReferenceConfig

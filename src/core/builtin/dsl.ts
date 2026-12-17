@@ -38,8 +38,8 @@ export const multiText = (key: string, label: string, o: Opts = {}): ColumnDef =
   key, label, kind: 'text', config: { multi: true }, ...(o.help ? { help: o.help } : {}),
 });
 
-export const rich = (key: string, label: string, o: Opts = {}): ColumnDef => ({
-  key, label, kind: 'rich_text', config: {}, ...(o.help ? { help: o.help } : {}),
+export const rich = (key: string, label: string, o: Opts & { placeholder?: string } = {}): ColumnDef => ({
+  key, label, kind: 'rich_text', config: o.placeholder ? { placeholder: o.placeholder } : {}, ...(o.help ? { help: o.help } : {}),
 });
 
 type UnitOpts = { quantity?: Quantity; imperial?: string };

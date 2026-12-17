@@ -3,13 +3,14 @@ import { useNavigate } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { EditorContent, useEditor, useEditorState, type Editor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
+import { Placeholder } from '@tiptap/extensions';
 import { TableKit } from '@tiptap/extension-table';
 import { pendingSaves } from '../pending-saves';
 import { useRepos } from '../repo-context';
 import { cardMention } from './mention';
 import { CitationMark, citationNumbersKey } from './citation-mark';
 import { textCiteKey } from '../../core/citations/cites';
-import type { Citation } from '../../core/domain/types';
+import type { Citation, RichTextConfig } from '../../core/domain/types';
 import { CitePopover, useCiteStart } from '../citations/citations';
 import { citationText, sourceKeys } from '../citations/source-queries';
 import { errorMessage, type FieldEditorProps } from './types';
@@ -91,10 +92,12 @@ export function RichTextField(p: FieldEditorProps) {
   const sources = useQuery({ queryKey: [...sourceKeys.all, 'list', ''], queryFn: () => repos.sources.list() }).data;
   const live = useRef({ start, sources, navigate });
   live.current = { start, sources, navigate };
+  const guide = (p.def.config as RichTextConfig).placeholder ?? '';
   const extensions = useMemo(
     () => [
       StarterKit.configure({ heading: { levels: [2, 3, 4] }, link: { openOnClick: false } }),
       TableKit.configure({ table: { resizable: false } }),
+      Placeholder.configure({ placeholder: guide }),
       cardMention(repos),
       CitationMark.configure({
         start: () => live.current.start,
@@ -105,7 +108,7 @@ export function RichTextField(p: FieldEditorProps) {
         open: (id) => void live.current.navigate(`/sources/${id}`),
       }),
     ],
-    [repos],
+    [repos, guide],
   );
 
   const saveNow = (editor: Editor) => {

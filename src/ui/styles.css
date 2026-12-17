@@ -271,6 +271,9 @@ a { color: var(--olive); }
 .rich-content { padding: 0.5rem 0.75rem; min-height: 4rem; max-width: 72ch; }
 .rich-content .ProseMirror { outline: none; }
 .rich-content .ProseMirror > * + * { margin-top: 0.6em; }
+.rich-content .ProseMirror p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder); color: var(--empty-ink); display: block; pointer-events: none; white-space: pre-line;
+}
 .rich-content h2 { font-size: 1.15rem; margin: 0.8em 0 0.3em; }
 .rich-content h3 { font-size: 1rem; margin: 0.8em 0 0.3em; }
 .rich-content table { border-collapse: collapse; }

@@ -54,4 +54,27 @@ describe('rich text field', () => {
     const link = await within(await screen.findByTestId('field-history')).findByRole('link', { name: 'Bf 109 G-6' });
     expect(link).toHaveAttribute('href', `/card/${bf.id}`);
   });
+
+  it('shows the guide text while a notes box is empty', async () => {
+    const { repos, db } = await makeTestRepos();
+    await db.execute('UPDATE field_def SET config = ? WHERE key = ?', [JSON.stringify({ placeholder: '• Engine\n• Transmission' }), 'history']);
+    repos.cardTypes.invalidate();
+    const card = await repos.cards.create({ typeKey: 'tank', name: 'Tiger I' });
+    await renderApp(`/card/${card.id}`, repos);
+    const field = await screen.findByTestId('field-history');
+    await waitFor(() => expect(field.querySelector('[data-placeholder]')).toHaveAttribute('data-placeholder', '• Engine\n• Transmission'));
+    editorIn('field-history').commands.insertContent('Maybach');
+    await waitFor(() => expect(field.querySelector('.is-empty[data-placeholder]')).toBeNull());
+    await waitFor(async () => expect(JSON.stringify((await repos.cards.get(card.id))!.data.history)).toContain('Maybach'), { timeout: 3000 });
+    expect(JSON.stringify((await repos.cards.get(card.id))!.data.history)).not.toContain('Engine');
+  });
+
+  it('shows no guide text when the field has none', async () => {
+    const { repos } = await makeTestRepos();
+    const card = await repos.cards.create({ typeKey: 'tank', name: 'Tiger I' });
+    await renderApp(`/card/${card.id}`, repos);
+    const field = await screen.findByTestId('field-history');
+    await screen.findAllByRole('textbox');
+    expect(field.querySelector('[data-placeholder]:not([data-placeholder=""])')).toBeNull();
+  });
 });
