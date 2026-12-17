@@ -1,4 +1,5 @@
 import { installBuiltins } from './builtin/install';
+import { upgradeTankSections } from './builtin/upgrade-tank';
 import type { SqlDriver } from './db/driver';
 import { runMigrations, type Migration } from './db/migrate';
 import { MIGRATIONS } from './db/migrations';
@@ -15,7 +16,8 @@ export type Platform = { db: SqlDriver; fs: FileSystem; libraryDir: string; medi
 
 /**
  * Prepares the library folder, snapshots before any upgrade of an existing database, applies
- * migrations, installs built-in types and takes the daily snapshot.
+ * migrations, installs built-in types (moving an old Tank onto its own sections once) and takes the
+ * daily snapshot.
  */
 export async function bootstrap(
   platform: Platform,
@@ -33,6 +35,7 @@ export async function bootstrap(
     if (from > 0) await runSnapshot(db, fs, snapshotsDir, now, { force: `pre-migration-v${target}` });
   });
   await installBuiltins(db, defaultIdGen, defaultClock);
+  await upgradeTankSections(db, defaultIdGen, defaultClock);
   const repos = createRepositories(db, { ...(platform.media ? { media: platform.media } : {}), ...(platform.web ? { web: platform.web } : {}), ...(platform.host ? { host: platform.host } : {}) });
   const [v] = await db.query<{ value: string }>('SELECT value FROM setting WHERE key = ?', [INDEX_VERSION_SETTING]);
   if (v?.value !== String(INDEX_VERSION)) {

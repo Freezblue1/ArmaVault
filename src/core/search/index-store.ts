@@ -6,7 +6,7 @@ import type { CardTypeRepo } from '../repo/card-type-repo';
 import { buildIndexRows, type TargetInfo } from './index-builder';
 
 /** Bump when indexing rules change; bootstrap then rebuilds the index once. */
-export const INDEX_VERSION = 2;
+export const INDEX_VERSION = 3;
 export const INDEX_VERSION_SETTING = 'search_index_version';
 
 /** Rows per multi-row INSERT (7 values each, well under SQLite's parameter limit). */

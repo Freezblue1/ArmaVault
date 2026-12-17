@@ -6,6 +6,11 @@ import { MIGRATIONS } from '../../../src/core/db/migrations';
 import { NodeSqlDriver } from '../../../src/platform/node/node-driver';
 import { NodeFileSystem } from '../../../src/platform/node/node-fs';
 import { makeTempDir } from '../../helpers/tmp';
+import { runMigrations } from '../../../src/core/db/migrate';
+import { installBuiltins } from '../../../src/core/builtin/install';
+import { LEGACY_DEFS } from '../../../src/core/builtin/legacy/tank-v1';
+import { TANK_SECTION_KEYS } from '../../../src/core/builtin/types/tank';
+import { defaultClock, defaultIdGen } from '../../../src/core/ids';
 
 describe('bootstrap', () => {
   let tmp: ReturnType<typeof makeTempDir>;
@@ -57,6 +62,17 @@ describe('bootstrap', () => {
       `armory-2026-12-02-pre-migration-v${next}.db`,
       'armory-2026-12-02.db',
     ]);
+    await p2.db.close();
+  });
+
+  it('moves an old library’s Tank onto the twelve sections at start', async () => {
+    const p1 = open();
+    await runMigrations(p1.db, MIGRATIONS);
+    await installBuiltins(p1.db, defaultIdGen, defaultClock, LEGACY_DEFS);
+    await p1.db.close();
+    const p2 = open();
+    const repos = await bootstrap(p2, { now });
+    expect((await repos.cardTypes.get('tank')).groups.map((g) => g.key)).toEqual([...TANK_SECTION_KEYS]);
     await p2.db.close();
   });
 });
