@@ -54,7 +54,7 @@ export const UNITS: Record<string, UnitDef> = {
   rpm: u('rpm', 'rate_of_fire', 1),
   count: u('', 'count', 1),
   N_m: u('N·m', 'torque', 1),
-  lb_ft: u('lb·ft', 'torque', 1.3558179483314004),
+  lb_ft: u('lb·ft', 'torque', 0.3048 * 4.4482216152605),
   L_100km: u('L/100 km', 'fuel_consumption', 1),
   gal_us_100mi: u('US gal/100 mi', 'fuel_consumption', 3.785411784 / 1.609344),
   pct: u('%', 'percent', 1),
