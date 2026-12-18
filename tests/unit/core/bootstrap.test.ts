@@ -11,6 +11,8 @@ import { installBuiltins } from '../../../src/core/builtin/install';
 import { LEGACY_DEFS } from '../../../src/core/builtin/legacy/tank-v1';
 import { TANK_SECTION_KEYS } from '../../../src/core/builtin/types/tank';
 import { defaultClock, defaultIdGen } from '../../../src/core/ids';
+import { INDEX_VERSION, INDEX_VERSION_SETTING } from '../../../src/core/search/index-store';
+import { createRepositories } from '../../../src/core/repo';
 
 describe('bootstrap', () => {
   let tmp: ReturnType<typeof makeTempDir>;
@@ -73,6 +75,39 @@ describe('bootstrap', () => {
     const p2 = open();
     const repos = await bootstrap(p2, { now });
     expect((await repos.cardTypes.get('tank')).groups.map((g) => g.key)).toEqual([...TANK_SECTION_KEYS]);
+    await p2.db.close();
+  });
+
+  it('snapshots an old library just before moving its Tank', async () => {
+    const p1 = open();
+    await runMigrations(p1.db, MIGRATIONS);
+    await installBuiltins(p1.db, defaultIdGen, defaultClock, LEGACY_DEFS);
+    await p1.db.close();
+    const p2 = open();
+    await bootstrap(p2, { now });
+    expect(readdirSync(join(tmp.dir, 'snapshots')).sort()).toEqual([
+      'armory-2026-12-02-pre-tank-sections.db',
+      'armory-2026-12-02.db',
+    ]);
+    await p2.db.close();
+    const p3 = open();
+    await bootstrap(p3, { now });
+    expect(readdirSync(join(tmp.dir, 'snapshots'))).toHaveLength(2);
+    await p3.db.close();
+  });
+
+  it('re-indexes an old library’s cards when it moves its Tank', async () => {
+    const p1 = open();
+    await runMigrations(p1.db, MIGRATIONS);
+    await installBuiltins(p1.db, defaultIdGen, defaultClock, LEGACY_DEFS);
+    await createRepositories(p1.db).cards.create({ typeKey: 'tank', name: 'Tiger I', data: { crew: { v: 5 } } });
+    // A stale index whose version is already current: only the upgrade itself can refresh it.
+    await p1.db.exec('DELETE FROM card_index; DELETE FROM card_fts;');
+    await p1.db.execute('INSERT INTO setting (key, value, updated_at) VALUES (?, ?, ?)', [INDEX_VERSION_SETTING, String(INDEX_VERSION), defaultClock()]);
+    await p1.db.close();
+    const p2 = open();
+    await bootstrap(p2, { now });
+    expect(await p2.db.query('SELECT name FROM card_fts')).toEqual([{ name: 'Tiger I' }]);
     await p2.db.close();
   });
 });

@@ -1,5 +1,5 @@
 import { installBuiltins } from './builtin/install';
-import { upgradeTankSections } from './builtin/upgrade-tank';
+import { tankNeedsUpgrade, upgradeTankSections } from './builtin/upgrade-tank';
 import type { SqlDriver } from './db/driver';
 import { runMigrations, type Migration } from './db/migrate';
 import { MIGRATIONS } from './db/migrations';
@@ -34,11 +34,12 @@ export async function bootstrap(
   await runMigrations(db, migrations, async (from) => {
     if (from > 0) await runSnapshot(db, fs, snapshotsDir, now, { force: `pre-migration-v${target}` });
   });
+  if (await tankNeedsUpgrade(db)) await runSnapshot(db, fs, snapshotsDir, now, { force: 'pre-tank-sections' });
   await installBuiltins(db, defaultIdGen, defaultClock);
-  await upgradeTankSections(db, defaultIdGen, defaultClock);
+  const tankMoved = (await upgradeTankSections(db, defaultIdGen, defaultClock)) === 'upgraded';
   const repos = createRepositories(db, { ...(platform.media ? { media: platform.media } : {}), ...(platform.web ? { web: platform.web } : {}), ...(platform.host ? { host: platform.host } : {}) });
   const [v] = await db.query<{ value: string }>('SELECT value FROM setting WHERE key = ?', [INDEX_VERSION_SETTING]);
-  if (v?.value !== String(INDEX_VERSION)) {
+  if (tankMoved || v?.value !== String(INDEX_VERSION)) {
     await rebuildAll(db, repos.cardTypes);
     await db.execute(
       `INSERT INTO setting (key, value, updated_at) VALUES (?, ?, ?)

@@ -118,7 +118,7 @@ describe('upgrading Tank to the twelve sections', () => {
     await installBuiltins(db, defaultIdGen, defaultClock);
     const links = async () => db.query('SELECT * FROM card_type_group ORDER BY id');
     const before = await links();
-    expect(await upgradeTankSections(db, defaultIdGen, defaultClock)).toBe('upgraded');
+    expect(await upgradeTankSections(db, defaultIdGen, defaultClock)).toBe('fresh');
     expect(await links()).toEqual(before);
     expect(await db.query('SELECT value FROM setting WHERE key = ?', [TANK_SECTIONS_SETTING])).toEqual([{ value: '"1"' }]);
   });

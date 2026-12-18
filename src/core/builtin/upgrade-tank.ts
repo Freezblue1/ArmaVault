@@ -33,13 +33,27 @@ function legacyLabel(sectionKey: string, fieldKey: string): string | undefined {
   return LEGACY_DEFS.groups.find((g) => g.key === sectionKey)?.fields.find((f) => f.key === fieldKey)?.label;
 }
 
+/** True when the library still shows the old Tank and the upgrade hasn't run: bootstrap snapshots first. */
+export async function tankNeedsUpgrade(db: SqlDriver): Promise<boolean> {
+  const [done] = await db.query<{ value: string }>('SELECT value FROM setting WHERE key = ?', [TANK_SECTIONS_SETTING]);
+  if (done) return false;
+  const [old] = await db.query<{ n: number }>(
+    `SELECT COUNT(*) AS n FROM card_type t
+       JOIN card_type_group ctg ON ctg.card_type_id = t.id AND ctg.deleted_at IS NULL
+       JOIN field_group g ON g.id = ctg.field_group_id AND g.is_builtin = 1
+      WHERE t.key = 'tank' AND t.is_builtin = 1 AND g.key IN (${LEGACY_TANK.groups.map(() => '?').join(', ')})`,
+    [...LEGACY_TANK.groups],
+  );
+  return (old?.n ?? 0) > 0;
+}
+
 /**
  * Moves an existing library's Tank from the shared sections onto its twelve own sections, once.
  * Runs after `installBuiltins` (which has created the twelve and linked them). Values stay put:
  * they're stored by field key, and every moved field keeps its key. One transaction; the marker
- * is written inside it.
+ * is written inside it. 'fresh': nothing to move (a new library), only the marker is written.
  */
-export async function upgradeTankSections(db: SqlDriver, ids: IdGen, clock: Clock): Promise<'upgraded' | 'already'> {
+export async function upgradeTankSections(db: SqlDriver, ids: IdGen, clock: Clock): Promise<'upgraded' | 'already' | 'fresh'> {
   return db.transaction(async (tx) => {
     const [done] = await tx.query<{ value: string }>('SELECT value FROM setting WHERE key = ?', [TANK_SECTIONS_SETTING]);
     if (done) return 'already';
@@ -60,7 +74,7 @@ export async function upgradeTankSections(db: SqlDriver, ids: IdGen, clock: Cloc
     const legacy = links.filter((l) => l.is_builtin === 1 && LEGACY_TANK.groups.includes(l.key));
     if (!tank || legacy.length === 0) {
       await mark();
-      return 'upgraded';
+      return 'fresh';
     }
 
     const sectionId = new Map(
