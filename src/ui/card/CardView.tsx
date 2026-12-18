@@ -138,6 +138,13 @@ function canImportWiki(type: CardType): boolean {
   return type.groups.some((g) => g.fields.some((f) => !f.hidden && keys.has(f.key)));
 }
 
+/** Sections that start collapsed on this card: the empty ones, once anything at all is filled in. */
+function emptySections(type: CardType, card: Card): Set<string> {
+  const shown = (g: FieldGroup) => g.fields.filter((f) => !f.hidden);
+  if (!type.groups.some((g) => shown(g).some((f) => !isFieldEmpty(f, card)))) return new Set();
+  return new Set(type.groups.filter((g) => shown(g).every((f) => isFieldEmpty(f, card))).map((g) => g.key));
+}
+
 function CardBody(props: { card: Card; type: CardType }) {
   const { card, type } = props;
   const navigate = useNavigate();
@@ -147,9 +154,10 @@ function CardBody(props: { card: Card; type: CardType }) {
   const { collapsed, toggle } = useCollapsed(type.key);
   // A section the owner hasn't opened or closed starts collapsed when it's empty and the card has
   // something filled in; a brand-new card shows every section open (Tank template design §8).
-  const shown = (g: FieldGroup) => g.fields.filter((f) => !f.hidden);
-  const anyFilled = type.groups.some((g) => shown(g).some((f) => !isFieldEmpty(f, card)));
-  const startsCollapsed = (g: FieldGroup) => anyFilled && shown(g).every((f) => isFieldEmpty(f, card));
+  // Worked out once when the card opens, so sections don't fold up while the owner edits.
+  const [defaults, setDefaults] = useState(() => ({ id: card.id, collapsed: emptySections(type, card) }));
+  if (defaults.id !== card.id) setDefaults({ id: card.id, collapsed: emptySections(type, card) });
+  const startsCollapsed = (g: FieldGroup) => defaults.collapsed.has(g.key);
   const [hideEmpty, setHideEmpty] = useState(false);
   const cardNations = (card.data.nations?.v as string[] | undefined) ?? [];
   const nickname = typeof card.data.nickname?.v === 'string' ? card.data.nickname.v : null;

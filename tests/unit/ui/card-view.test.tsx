@@ -60,6 +60,33 @@ describe('card view', () => {
     expect(heads.every((h) => h.getAttribute('aria-expanded') === 'true')).toBe(true);
   });
 
+  it('keeps a new card’s sections open while the owner fills it in', async () => {
+    const { repos } = await makeTestRepos();
+    const card = await repos.cards.create({ typeKey: 'tank', name: 'New tank' });
+    const { user } = await renderApp(`/card/${card.id}`, repos);
+    const field = await screen.findByTestId('field-number_built');
+    await user.click(within(field).getByRole('button', { name: /^edit\b/i }));
+    await user.type(within(field).getByRole('textbox'), '1347{Enter}');
+    await waitFor(async () => expect((await repos.cards.get(card.id))!.data.number_built).toEqual({ v: 1347 }));
+    await waitFor(() => expect(screen.getByTestId('field-number_built')).toHaveTextContent('1,347'));
+    const mobility = within(screen.getByTestId('section-tank_s03_mobility')).getByRole('button', { name: /^mobility/i });
+    expect(mobility).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByTestId('field-crew')).toBeInTheDocument();
+  });
+
+  it('keeps an open section open when its only value is cleared', async () => {
+    const { repos } = await makeTestRepos();
+    const card = await repos.cards.create({ typeKey: 'tank', name: 'Tiger I', data: { nickname: { v: 'Tiger' }, crew: { v: 5 } } });
+    const { user } = await renderApp(`/card/${card.id}`, repos);
+    const field = await screen.findByTestId('field-crew');
+    await user.click(within(field).getByRole('button', { name: /^edit\b/i }));
+    await user.clear(within(field).getByRole('textbox'));
+    await user.keyboard('{Enter}');
+    await waitFor(async () => expect((await repos.cards.get(card.id))!.data.crew).toBeUndefined());
+    const specs = within(screen.getByTestId('section-tank_s02_specs')).getByRole('button', { name: /^basic specs/i });
+    expect(specs).toHaveAttribute('aria-expanded', 'true');
+  });
+
   it('keeps a section the owner opened open', async () => {
     const { repos } = await makeTestRepos();
     const card = await repos.cards.create({ typeKey: 'tank', name: 'Tiger I', data: { crew: { v: 5 } } });
