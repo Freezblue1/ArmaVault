@@ -1,7 +1,7 @@
 import type { SqlDriver } from '../db/driver';
 import type { Clock, IdGen } from '../ids';
 import { LEGACY_DEFS, LEGACY_TANK } from './legacy/tank-v1';
-import { TANK_SECTION_KEYS } from './types/tank';
+import { TANK_GROUPS, TANK_SECTION_KEYS } from './types/tank';
 
 /** Setting that records the upgrade has run, so it never runs twice. */
 export const TANK_SECTIONS_SETTING = 'upgrade.tank_sections';
@@ -110,16 +110,27 @@ export async function upgradeTankSections(db: SqlDriver, ids: IdGen, clock: Cloc
         } else if (dest && tankOnly) {
           await tx.execute('UPDATE field_def SET field_group_id = ?, sort_order = ?, updated_at = ? WHERE id = ?',
             [dest, await nextOrder(dest), now, f.id]);
-        } else if (dest && !f.deleted_at) {
+        } else if (dest) {
+          // Copied deleted too (still deleted), so the owner can restore it on Tank.
           await tx.execute(
-            `INSERT INTO field_def (id, field_group_id, key, label, kind, config, help, sort_order, is_builtin, hidden, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)
+            `INSERT INTO field_def (id, field_group_id, key, label, kind, config, help, sort_order, is_builtin, hidden, created_at, updated_at, deleted_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)
              ON CONFLICT (field_group_id, key) DO NOTHING`,
-            [ids(), dest, f.key, f.label, f.kind, f.config, f.help, await nextOrder(dest), f.hidden, now, now],
+            [ids(), dest, f.key, f.label, f.kind, f.config, f.help, await nextOrder(dest), f.hidden, now, now, f.deleted_at],
           );
         }
       }
       await tx.execute('UPDATE card_type_group SET deleted_at = ?, updated_at = ? WHERE id = ?', [now, now, link.id]);
+    }
+
+    // Each section ends with its notes box, after any owner fields that just moved in.
+    for (const g of TANK_GROUPS) {
+      const notes = g.fields.at(-1)!.key;
+      const groupId = sectionId.get(g.key);
+      if (groupId) {
+        await tx.execute('UPDATE field_def SET sort_order = ?, updated_at = ? WHERE field_group_id = ? AND key = ?',
+          [await nextOrder(groupId), now, groupId, notes]);
+      }
     }
 
     // The twelve first, in order; whatever else Tank shows (the owner's sections) after them.

@@ -86,6 +86,27 @@ describe('upgrading Tank to the twelve sections', () => {
     expect((await fieldOf(after, 'aircraft', code.key)).section).toBe('origin');
   });
 
+  it('lets the owner restore, on Tank, a field they deleted from a shared section', async () => {
+    const { db, repos } = await oldLibrary();
+    const code = await repos.typeEdit.addField('origin', { label: 'Factory code', kind: 'text', config: {} });
+    await repos.typeEdit.deleteField(code.id);
+    const { repos: after } = await start(db);
+    const [gone] = await after.typeEdit.deletedFields('tank_s01_identity');
+    expect(gone).toMatchObject({ key: code.key, label: 'Factory code' });
+    await after.typeEdit.restoreField(gone!.id);
+    expect((await fieldOf(after, 'tank', code.key)).section).toBe('tank_s01_identity');
+  });
+
+  it('keeps each section’s notes box last', async () => {
+    const { db, repos } = await oldLibrary();
+    await repos.typeEdit.addField('tank_mobility', { label: 'Fuel type', kind: 'text', config: {} });
+    await repos.typeEdit.addField('history', { label: 'Archive refs', kind: 'text', config: {} });
+    const { repos: after } = await start(db);
+    const last = async (key: string) => (await after.cardTypes.get('tank')).groups.find((g) => g.key === key)!.fields.at(-1)!.label;
+    expect(await last('tank_s03_mobility')).toBe('Mobility notes');
+    expect(await last('tank_s01_identity')).toBe('Identity and history notes');
+  });
+
   it('keeps the owner’s own sections after the twelve', async () => {
     const { db, repos } = await oldLibrary();
     const paint = await repos.typeEdit.addSection('tank', 'Paint schemes');
