@@ -11,7 +11,6 @@ import { reindexReferrers, writeCardIndex } from '../search/index-store';
 
 /** The sections every vehicle-like type shares (Round B design §5). */
 import { COMMON_SECTIONS } from '../builtin/common';
-import { BUILTIN_TYPES } from '../builtin';
 
 export { COMMON_SECTIONS };
 const isCommon = (key: string) => (COMMON_SECTIONS as readonly string[]).includes(key);
@@ -271,14 +270,27 @@ export class TypeEditRepo {
   }
 
   /**
-   * The shared sections this type may show: for a built-in type, those its definition lists (Tank
-   * has its own sections for these facts, so none); for an owner's type, all six.
+   * The shared sections this type may show: those none of whose fields the type already has in
+   * another section. Tank (and a type started from it) has its own sections for these facts, so
+   * none; a second home for the same field key would give one value two editors.
    */
   async sharedSectionsFor(typeKey: string): Promise<string[]> {
     const type = await this.typeRow(typeKey);
-    if (type.is_builtin !== 1) return [...COMMON_SECTIONS];
-    const def = BUILTIN_TYPES.find((t) => t.key === typeKey);
-    return COMMON_SECTIONS.filter((k) => def?.groups.includes(k));
+    const rows = await this.db.query<{ section: string; key: string }>(
+      `SELECT g.key AS section, f.key FROM card_type_group ctg
+         JOIN field_group g ON g.id = ctg.field_group_id
+         JOIN field_def f ON f.field_group_id = g.id AND f.deleted_at IS NULL
+        WHERE ctg.card_type_id = ? AND ctg.deleted_at IS NULL AND g.deleted_at IS NULL`,
+      [type.id],
+    );
+    const shared = await this.db.query<{ section: string; key: string }>(
+      `SELECT g.key AS section, f.key FROM field_group g JOIN field_def f ON f.field_group_id = g.id AND f.deleted_at IS NULL
+        WHERE g.key IN (${COMMON_SECTIONS.map(() => '?').join(', ')})`, [...COMMON_SECTIONS],
+    );
+    return COMMON_SECTIONS.filter((c) => {
+      const elsewhere = new Set(rows.filter((r) => r.section !== c).map((r) => r.key));
+      return !shared.some((f) => f.section === c && elsewhere.has(f.key));
+    });
   }
 
   async attachSection(typeKey: string, groupKey: string): Promise<void> {

@@ -86,7 +86,7 @@ export function NewTypeDialog(props: { onClose: () => void }) {
             {types.map((t) => <option key={t.key} value={t.key}>{t.name}</option>)}
           </select>
         </label>
-        {startFrom && <p className="hint">Sections shared by every type stay shared; the others are copied for the new type, which can then change them freely.</p>}
+        {startFrom && <p className="hint">Shared sections stay shared; the type’s own sections are copied for the new type, which can then change them freely.</p>}
         {error && <p className="field-error" role="alert">{error}</p>}
         <div className="dialog-actions">
           <button type="button" className="btn" onClick={props.onClose}>Cancel</button>

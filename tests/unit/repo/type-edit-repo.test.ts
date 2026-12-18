@@ -156,6 +156,22 @@ describe('types and sections', () => {
     expect((await repos.cardTypes.get('tank')).groups.map((g) => g.key)).not.toContain('origin');
   });
 
+  it('offers a type started from Tank none of the shared sections', async () => {
+    const { repos } = await makeTestRepos();
+    await repos.typeEdit.createType({ name: 'Tank destroyer', namePlural: 'Tank destroyers', icon: 'tank', category: 'vehicle', startFrom: 'tank' });
+    expect(await repos.typeEdit.sharedSectionsFor('tank_destroyer')).toEqual([]);
+    await expect(repos.typeEdit.attachSection('tank_destroyer', 'origin')).rejects.toThrow('Tank destroyer has its own sections for these.');
+  });
+
+  it('still offers Gun, Engine and Conflict the shared sections they don’t show', async () => {
+    const { repos } = await makeTestRepos();
+    expect(await repos.typeEdit.sharedSectionsFor('gun')).toContain('track_record');
+    expect(await repos.typeEdit.sharedSectionsFor('engine')).toContain('track_record');
+    expect(await repos.typeEdit.sharedSectionsFor('conflict')).toEqual(['identity', 'origin', 'service', 'history', 'track_record', 'assessment']);
+    await repos.typeEdit.attachSection('gun', 'track_record');
+    expect((await repos.cardTypes.get('gun')).groups.map((g) => g.key)).toContain('track_record');
+  });
+
   it('lists the types using a section', async () => {
     const { repos } = await makeTestRepos();
     const names = (await repos.typeEdit.typesUsingSection('origin')).map((t) => t.name);
