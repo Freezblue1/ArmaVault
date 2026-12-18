@@ -5,6 +5,24 @@ All notable changes to Armory Codex are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- **The Tank card follows a twelve-section research outline**: Identity and history, Basic specs,
+  Mobility, Armor, Firepower, Crew and ergonomics, Combat record, Variants and derivatives, Operators
+  and exports, Modernizations and conversions, Comparison and assessment, Legacy and preservation.
+  New fields cover production, empty weight, ground clearance, gears and steering, fuel capacity and
+  consumption, obstacle crossing, turning, weak points, fire suppression, loading and reload, gun
+  elevation and traverse, rangefinder and night vision, radio, ammunition storage, variants,
+  modernizations and surviving vehicles.
+- Each Tank section ends with a notes box. While it's empty, it shows that section's checklist in
+  grey.
+- Your existing Tank cards keep every value, and the fields you renamed, hid or added yourself come
+  along to the matching new section. Aircraft, Gun, Engine and Conflict cards are unchanged.
+- When you open a card that has anything filled in, its empty sections start collapsed; click one
+  to open it. A new card shows every section open while you fill it in.
+- Comparing a Tank with an Aircraft lines up the facts both have (nations, number built, service
+  dates, operators, rating) in one row.
+- New units: torque (N·m / lb·ft), fuel consumption (L/100 km / US gal/100 mi), percent and time.
+
 ### Fixed
 - **Back up now** first saves the text you're still typing, so the backup has your latest edit.
 - A finished backup is written to disk before it gets its final name, so pulling a USB drive right

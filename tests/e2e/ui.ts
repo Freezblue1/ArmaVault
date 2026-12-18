@@ -78,7 +78,14 @@ export function ui(page: Page) {
     return page.getByTestId('filter-editor');
   };
 
-  return { field, cell, type, choose, link, list, addRow, newCard, open, addFilter };
+  /** Opens a section that starts collapsed (an empty section on a card with something filled in). */
+  const expand = async (sectionKey: string) => {
+    const head = page.getByTestId(`section-${sectionKey}`).getByRole('button').first();
+    if ((await head.getAttribute('aria-expanded')) === 'false') await head.click();
+    await expect(head).toHaveAttribute('aria-expanded', 'true');
+  };
+
+  return { field, cell, type, choose, link, list, addRow, newCard, open, addFilter, expand };
 }
 
 function escape(s: string): string {

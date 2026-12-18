@@ -88,6 +88,7 @@ test('a Helicopter type from Aircraft, a custom field, tiles, comparison and a m
   await expect(page.getByTestId('item-row-mil')).toBeVisible();
 
   await u.open('Mi-24');
+  await u.expand('origin'); // empty on this card, so it starts collapsed
   await u.choose(u.field('manufacturers'), ['Mil Moscow'], { multi: true });
   await expect(u.field('manufacturers')).toContainText('Mil Moscow');
 

@@ -137,6 +137,7 @@ test('images, a linked annotation, a PNG export and citations survive a restart'
   await expect(pop).toHaveCount(0);
   await expect(u.cell('armor', 0, 'thickness').getByTestId('cite-marker')).toHaveText('1');
 
+  await u.expand('tank_s01_identity'); // empty on this card, so it starts collapsed
   const history = page.getByTestId('field-history');
   await history.getByRole('textbox').click();
   await page.keyboard.type('Ordered in 1941 as a breakthrough tank.');
@@ -178,7 +179,7 @@ test('images, a linked annotation, a PNG export and citations survive a restart'
   await expect(row).toContainText('2');
   await row.getByRole('link').click();
   await expect(page.getByTestId('source-cited-by')).toContainText('Test Tiger');
-  await expect(page.getByTestId('source-cited-by')).toContainText('in History');
+  await expect(page.getByTestId('source-cited-by')).toContainText('in Identity and history notes');
 });
 
 test('an SVG is refused with a reason and nothing is added', async () => {
