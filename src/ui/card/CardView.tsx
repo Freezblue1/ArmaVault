@@ -5,7 +5,7 @@ import { RelatedPanel } from './RelatedPanel';
 import { AddToCollection, CardTags } from './CardTags';
 import { useToast } from './UndoToast';
 import { useQueryClient } from '@tanstack/react-query';
-import type { Card, CardType, FieldGroup, FieldValue } from '../../core/domain/types';
+import type { Card, CardType, FieldDef, FieldGroup, FieldValue } from '../../core/domain/types';
 import { TypeIcon } from '../icons';
 import { invalidateCards, qk, useCard, useCardType, useChoices, useSetField, useUnitPrefs } from '../queries';
 import { useRepos } from '../repo-context';
@@ -138,11 +138,15 @@ function canImportWiki(type: CardType): boolean {
   return type.groups.some((g) => g.fields.some((f) => !f.hidden && keys.has(f.key)));
 }
 
-/** Sections that start collapsed on this card: the empty ones, once anything at all is filled in. */
+/**
+ * Sections that start collapsed on this card: the empty ones, once anything at all is filled in.
+ * A field holding only a citation keeps its section open, so the citation isn't tucked away.
+ */
 function emptySections(type: CardType, card: Card): Set<string> {
   const shown = (g: FieldGroup) => g.fields.filter((f) => !f.hidden);
-  if (!type.groups.some((g) => shown(g).some((f) => !isFieldEmpty(f, card)))) return new Set();
-  return new Set(type.groups.filter((g) => shown(g).every((f) => isFieldEmpty(f, card))).map((g) => g.key));
+  const blank = (f: FieldDef) => isFieldEmpty(f, card) && !card.data[f.key]?.cites?.length;
+  if (!type.groups.some((g) => shown(g).some((f) => !blank(f)))) return new Set();
+  return new Set(type.groups.filter((g) => shown(g).every(blank)).map((g) => g.key));
 }
 
 function CardBody(props: { card: Card; type: CardType }) {

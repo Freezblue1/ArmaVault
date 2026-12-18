@@ -87,6 +87,17 @@ describe('card view', () => {
     expect(specs).toHaveAttribute('aria-expanded', 'true');
   });
 
+  it('keeps a section open when it holds only a citation', async () => {
+    const { repos } = await makeTestRepos();
+    const src = await repos.sources.create({ kind: 'book', title: 'Jentz' });
+    const card = await repos.cards.create({ typeKey: 'tank', name: 'Tiger I', data: { nickname: { v: 'Tiger' } } });
+    await repos.cards.setCitations(card.id, { field: 'combat_weight' }, [{ sourceId: src.id }]);
+    await renderApp(`/card/${card.id}`, repos);
+    const head = async (key: string, name: RegExp) => within(await screen.findByTestId(`section-${key}`)).getByRole('button', { name });
+    expect(await head('tank_s02_specs', /^basic specs/i)).toHaveAttribute('aria-expanded', 'true');
+    expect(await head('tank_s03_mobility', /^mobility/i)).toHaveAttribute('aria-expanded', 'false');
+  });
+
   it('keeps a section the owner opened open', async () => {
     const { repos } = await makeTestRepos();
     const card = await repos.cards.create({ typeKey: 'tank', name: 'Tiger I', data: { crew: { v: 5 } } });

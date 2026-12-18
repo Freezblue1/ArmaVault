@@ -16,9 +16,12 @@ All notable changes to Armory Codex are recorded here. The format follows
 - Each Tank section ends with a notes box. While it's empty, it shows that section's checklist in
   grey.
 - Your existing Tank cards keep every value, and the fields you renamed, hid or added yourself come
-  along to the matching new section. Aircraft, Gun, Engine and Conflict cards are unchanged.
+  along to the matching new section (fields you'd deleted can still be restored there). A snapshot of
+  your library is saved just before, as `armory-<date>-pre-tank-sections.db`. Aircraft, Gun, Engine
+  and Conflict cards are unchanged.
 - When you open a card that has anything filled in, its empty sections start collapsed; click one
-  to open it. A new card shows every section open while you fill it in.
+  to open it. A new card shows every section open while you fill it in, and a section holding a
+  citation stays open.
 - Comparing a Tank with an Aircraft lines up the facts both have (nations, number built, service
   dates, operators, rating) in one row.
 - New units: torque (N·m / lb·ft), fuel consumption (L/100 km / US gal/100 mi), percent and time.
